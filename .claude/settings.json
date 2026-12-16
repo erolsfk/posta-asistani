@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python tools/veri.py *)",
+      "PowerShell(python tools/veri.py *)",
+      "Bash(python tools\\veri.py *)",
+      "PowerShell(python tools\\veri.py *)",
+      "Read(./**)",
+      "Edit(./data/is/**)",
+      "mcp__claude_ai_Microsoft_365__outlook_email_search",
+      "mcp__claude_ai_Microsoft_365__outlook_create_draft",
+      "mcp__claude_ai_Microsoft_365__outlook_create_reply_draft"
+    ],
+    "deny": [
+      "Edit(./data/durum.json)",
+      "Read(./config.json)"
+    ]
+  }
+}

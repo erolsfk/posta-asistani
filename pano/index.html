@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Posta asistanı</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@600;800&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#120d0b);--ink:light-dark(#141110,#f4ede9);--mut:light-dark(#615954,#ab9f98);--line:light-dark(#e7e1dd,#2f2522);--soft:light-dark(#f6f2ef,#1d1512);--acc:#ff4a1c;--acc-ink:#1a0703;--ok:light-dark(#1f7a4a,#5fd49a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0}
+h2{font-size:clamp(28px,3.4vw,40px)}h3{font-size:24px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button,.btn{font:600 15px/1 "Instrument Sans",sans-serif;min-height:42px;padding:0 16px;border-radius:10px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+button.pri{background:var(--ink);color:var(--bg)}button:disabled{opacity:.45;cursor:default}
+button.sm{min-height:34px;padding:0 12px;font-size:13px}
+button.ghost{border-color:var(--line)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,textarea,select{font:16px/1.4 "Instrument Sans",sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:9px 12px;width:100%}
+select{width:auto}
+.mut{color:var(--mut)}.small{font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--soft);white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.spin{width:16px;height:16px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp 1s linear infinite;flex:none}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+/* header + tabs */
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;padding-block:14px}
+.brand{display:flex;align-items:center;gap:12px}.brand h1{font-size:28px}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--acc);display:grid;place-items:center}
+.hdr-r{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1.5px solid var(--ink)}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto}
+.tab{all:unset;cursor:pointer;padding:14px 14px 12px;font-weight:600;font-size:15px;white-space:nowrap;border-bottom:4px solid transparent;display:flex;gap:8px;align-items:center}
+.tab:hover{color:var(--acc)}.tab.on{border-bottom-color:var(--acc)}
+.tab .n{font-size:12px;background:var(--soft);border-radius:99px;padding:1px 8px}
+.tab .n.hot{background:var(--acc);color:var(--acc-ink)}
+#busy{display:none;background:var(--ink);color:var(--bg);font-weight:600}#busy.on{display:block}#busy .wrap{padding-block:10px;display:flex;gap:12px;align-items:center}
+#note{display:none;background:var(--soft);border-bottom:1px solid var(--line)}#note.on{display:block}#note .wrap{padding-block:10px;font-size:14px;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.view{display:none;padding-block:32px 60px}.view.on{display:block}
+.vh{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:20px}
+.vh p{margin:6px 0 0;max-width:70ch}
+/* bugün */
+.hero{background:var(--acc);color:var(--acc-ink);border-radius:20px;padding:32px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px 40px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.hero .eb{font-weight:600;font-size:14px;display:flex;flex-wrap:wrap;gap:6px 14px}
+#headline{font-size:clamp(30px,4vw,46px);margin:10px 0 18px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--acc-ink)}
+.kpi{all:unset;cursor:pointer;padding:10px 10px 0 0}.kpi b{display:block;font:800 clamp(34px,4.5vw,52px)/1 "Sofia Sans Condensed",sans-serif}.kpi span{font-size:13px;font-weight:600}
+.hl{margin:18px 0 0;padding:0;list-style:none}.hl li{padding:7px 0;border-top:1px solid rgba(26,7,3,.25)}
+.panel{background:#fff;color:#141110;border-radius:14px;padding:20px}
+.plan{list-style:none;margin:8px 0 0;padding:0;counter-reset:p}.plan li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;padding:9px 0;border-top:1px solid #eee5e0}
+.plan li::before{counter-increment:p;content:counter(p);width:26px;height:26px;border-radius:50%;background:#141110;color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;grid-row:span 2}
+.plan .w{font-size:12px;color:#7a6f69;font-weight:600}
+.hist{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.hist button{min-height:30px;padding:0 10px;font-size:12px;border-color:var(--acc-ink);background:transparent;color:var(--acc-ink)}.hist button.on{background:var(--acc-ink);color:var(--acc)}
+/* list + detail */
+.ld{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.5fr);gap:24px;align-items:start}
+@media(max-width:900px){.ld{grid-template-columns:minmax(0,1fr)}}
+.fil{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.fil button{min-height:34px;font-size:13px;padding:0 12px;border-color:var(--line)}.fil button.on{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.list{display:flex;flex-direction:column;gap:8px;max-height:70vh;overflow:auto;padding-right:4px}
+.card{all:unset;box-sizing:border-box;cursor:pointer;display:block;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
+.card:hover{border-color:var(--ink)}.card.on{border-color:var(--acc);box-shadow:inset 4px 0 0 var(--acc)}
+.ctop{display:flex;justify-content:space-between;gap:10px;align-items:start}.ctop b{font-weight:600;line-height:1.3}
+.num{font:800 26px/1 "Sofia Sans Condensed",sans-serif;color:var(--acc)}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.detail{border:1.5px solid var(--ink);border-radius:16px;padding:22px;position:sticky;top:64px}
+.step{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.step h4{margin:0 0 10px;font-size:16px;display:flex;gap:10px;align-items:center}.step h4 span{width:24px;height:24px;border-radius:50%;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-size:13px}
+.q{margin:6px 0 0;padding-left:20px}.q li{padding:2px 0}
+.tree{list-style:none;margin:0;padding:0}.tree>li{border-left:3px solid var(--acc);padding:3px 0 8px 14px;margin-bottom:6px}.tree ul{margin:4px 0 0;padding-left:18px}
+.fq{display:grid;gap:10px;margin-top:10px}.fq label{display:grid;gap:5px;font-weight:600;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.f{display:grid;gap:5px;margin-top:10px;font-weight:600;font-size:14px}
+#body{min-height:240px;font-size:15px;line-height:1.5}
+.run{display:flex;gap:8px;align-items:center;font-weight:600;color:var(--acc)}
+.empty{border:1.5px dashed var(--line);border-radius:14px;padding:28px;color:var(--mut)}
+/* yapılacaklar */
+.todo{list-style:none;margin:8px 0 0;padding:0}
+.todo li{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:2px 10px;align-items:start;padding:9px 0;border-top:1px solid #eee5e0}
+.todo input{width:20px;height:20px;margin:2px 0 0;accent-color:#ff4a1c}
+.todo .t{font-weight:600;line-height:1.35}.todo .s{font-size:13px;color:#7a6f69}
+.todo .go{all:unset;cursor:pointer;font-size:13px;font-weight:600;color:#c2361a;white-space:nowrap}
+.todo .ico{width:20px;height:20px;border-radius:50%;background:#141110;color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:1px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:6px;margin-right:6px}
+.badge.late{background:#ff4a1c;color:#1a0703}.badge.today{background:#141110;color:#fff}.badge.soon{background:#f1ebe7;color:#141110}
+.heads{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}.heads span{font-size:13px;font-weight:600;background:var(--soft);border-radius:8px;padding:4px 10px}
+/* aksiyon grupları */
+.acat{margin-top:26px}.acat h3{display:flex;gap:10px;align-items:center;font-size:26px;margin-bottom:6px}
+.acat h3 .c{font:600 14px "Instrument Sans",sans-serif;color:var(--mut)}
+.arow{display:grid;grid-template-columns:34px 96px minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
+.arow input{width:22px;height:22px;accent-color:var(--acc)}
+.arow .dt{font:800 22px/1 "Sofia Sans Condensed",sans-serif;text-align:center;border-radius:10px;padding:8px 4px;background:var(--soft)}
+.arow .dt small{display:block;font:600 11px "Instrument Sans",sans-serif;margin-top:3px}
+.arow .dt.late{background:var(--acc);color:var(--acc-ink)}.arow .dt.today{background:var(--ink);color:var(--bg)}.arow .dt.none{color:var(--mut);font-size:15px}
+.arow .at{font-size:17px;font-weight:600;line-height:1.35}.arow .ad{font-size:14px;color:var(--mut);margin-top:2px}
+.arow .src{font-size:13px;color:var(--mut);margin-top:4px}
+.arow.done .at{text-decoration:line-through;color:var(--mut)}
+.pri-y{color:var(--acc);font-weight:700}
+@media(max-width:640px){.arow{grid-template-columns:30px 70px minmax(0,1fr)}.arow>button{grid-column:3}}
+/* inbox */
+.ibar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.ibar input{max-width:280px}
+.mail{display:grid;grid-template-columns:14px minmax(0,1.1fr) minmax(0,2.4fr) auto;gap:4px 14px;align-items:center;padding:11px 6px;border-bottom:1px solid var(--line)}
+.mail .u{width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.mail.read .u{background:transparent}
+.mail.read .who b,.mail.read .sub{font-weight:500}
+.who b{font-weight:700;display:block}.who span{font-size:13px;color:var(--mut)}
+.sub{font-weight:700}.sub a{color:var(--ink)}.sum{font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.act{display:flex;gap:6px;align-items:center;justify-content:end;flex-wrap:wrap}
+@media(max-width:760px){.mail{grid-template-columns:14px minmax(0,1fr)}.mail .subw,.mail .act{grid-column:2}.act{justify-content:start}}
+.more{margin-top:14px}
+/* actions */
+.alist{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--ink)}
+.ai{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:4px 12px;align-items:start;padding:11px 0;border-bottom:1px solid var(--line)}
+.ai input[type=checkbox]{width:22px;height:22px;margin:8px;accent-color:var(--acc)}
+.ai.done .at{text-decoration:line-through;color:var(--mut)}.at{font-weight:600}.ad{font-size:14px;color:var(--mut)}
+.late{background:var(--acc);color:var(--acc-ink)}.today{background:var(--ink);color:var(--bg)}
+.addf{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto;gap:10px;margin-top:16px}
+@media(max-width:700px){.addf{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+/* agents */
+.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:22px}
+.agent{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px}.agent b{display:block;font:800 22px/1.1 "Sofia Sans Condensed",sans-serif}.agent span{font-size:14px;color:var(--mut)}
+.job{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:8px}
+.job summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-weight:600}
+.job pre{background:var(--soft);padding:12px;border-radius:10px;font-size:13px;max-height:300px;overflow:auto;white-space:pre-wrap;margin:10px 0 0}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="brand"><div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a0703" stroke-width="2.4" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></div>
+  <div><h1>Posta asistanı</h1><div class="mut small" id="today"></div></div></div>
+  <div class="hdr-r"><span id="status" class="chip"><span class="dot" style="background:var(--mut)"></span>Yükleniyor</span>
+  <button class="pri" id="sync" data-act="sync">E-postaları çek ve analiz et</button></div>
+</div></header>
+<nav class="tabs" aria-label="Bölümler"><div class="wrap" id="tabs"></div></nav>
+<div id="busy" role="status"><div class="wrap"><span class="spin"></span><span id="busytxt"></span></div></div>
+<div id="note"><div class="wrap"><span id="notetxt"></span><button class="sm ghost" data-act="closenote">Kapat</button></div></div>
+
+<main class="wrap">
+<section class="view" id="v-bugun">
+  <div class="hero">
+    <div>
+      <div class="eb"><span id="repdate">Günlük rapor</span><span id="repby"></span></div>
+      <h2 id="headline">Rapor yükleniyor</h2>
+      <div class="kpis">
+        <button class="kpi" data-go="gelen"><b id="k1">–</b><span>e-posta</span></button>
+        <button class="kpi" data-go="gruplar"><b id="k2">–</b><span>bekleyen soru grubu</span></button>
+        <button class="kpi" data-go="tek"><b id="k3">–</b><span>bekleyen tek cevap</span></button>
+        <button class="kpi" data-go="aksiyon"><b id="k4">–</b><span>bugün / gecikmiş iş</span></button>
+      </div>
+      <ul class="hl" id="highlights"></ul>
+      <div class="hist" id="hist"></div>
+    </div>
+    <div class="panel"><h3>Yapılacaklar</h3><ul class="todo" id="todo"></ul></div>
+  </div>
+</section>
+
+<section class="view" id="v-gruplar">
+  <div class="vh"><div><h2>Soru grupları</h2><p class="mut">Aynı soruyu soran öğrenciler. Bir grup seçin: önce plan ve sorular, sonra herkese tek toplu cevap (öğrenciler BCC'de).</p></div></div>
+  <div class="ld"><div><div class="fil" id="gfil"></div><div class="list" id="glist"></div></div><div class="detail" id="gdetail"></div></div>
+</section>
+
+<section class="view" id="v-tek">
+  <div class="vh"><div><h2>Tek cevaplar</h2><p class="mut">Gelen kutusunda <b>Cevapla</b> dediğiniz e-postalar. Cevap öğrenciye adıyla, doğrudan ve Outlook'ta asıl yazışmanın içinde gider.</p></div></div>
+  <div class="ld"><div><div class="fil" id="tfil"></div><div class="list" id="tlist"></div></div><div class="detail" id="tdetail"></div></div>
+</section>
+
+<section class="view" id="v-gelen">
+  <div class="vh"><div><h2>Gelen kutusu</h2><p class="mut">Okunmamışlar üstte. Turuncu nokta: okunmamış (son çekiş anındaki durum).</p></div></div>
+  <div class="ibar">
+    <div class="fil" id="ifil" style="margin:0"></div>
+    <select id="icat" aria-label="Kategori"></select>
+    <select id="ilim" aria-label="Kaç e-posta gösterilsin"><option value="15">İlk 15</option><option value="30">İlk 30</option><option value="60">İlk 60</option><option value="0">Tümü</option></select>
+    <input id="iq" type="search" placeholder="Ara: ad, konu…" aria-label="Ara">
+  </div>
+  <div id="inbox"></div>
+  <div class="more" id="imore"></div>
+</section>
+
+<section class="view" id="v-aksiyon">
+  <div class="vh"><div><h2>Aksiyon planı</h2><p class="mut">E-postalardan çıkan son tarihler ve takip edilecek işler.</p></div><div class="fil" id="afil" style="margin:0"></div></div>
+  <ul class="alist" id="alist"></ul>
+  <form class="addf" id="addf"><input id="nt" placeholder="Yeni aksiyon ekle" required><input id="nd" type="date" aria-label="Son tarih">
+  <select id="np" aria-label="Öncelik"><option value="yuksek">Yüksek</option><option value="orta" selected>Orta</option><option value="dusuk">Düşük</option></select><button class="pri" type="submit">Ekle</button></form>
+</section>
+
+<section class="view" id="v-ajanlar">
+  <div class="vh"><div><h2>Ajanlar ve son işler</h2><p class="mut">Düğmeler bu bilgisayardaki Claude Code ajanlarını çalıştırır (<code>.claude/agents/</code>). Hiçbir ajan onaysız e-posta göndermez.</p></div></div>
+  <div class="agents">
+    <div class="agent"><b>Toplayıcı</b><span>Outlook'tan e-postaları çeker</span></div>
+    <div class="agent"><b>Analiz</b><span>Sınıflandırır, gruplar, rapor yazar</span></div>
+    <div class="agent"><b>Cevap planlayıcı</b><span>Plan ve hocaya sorular</span></div>
+    <div class="agent"><b>Cevap yazarı</b><span>Cevap metnini yazar</span></div>
+    <div class="agent"><b>Taslak</b><span>Outlook taslağı koyar</span></div>
+  </div>
+  <div id="joblist"></div>
+</section>
+</main>
+
+<script>
+{
+const CATS={ogrenci:"Öğrenci",idari:"İdari",toplanti:"Toplantı",takip:"Takip",diger:"Diğer"};
+const CCOL={ogrenci:"#ff4a1c",idari:"#141110",toplanti:"#8a7d76",takip:"#c2361a",diger:"#cfc6c1"};
+const PR={yuksek:"Yüksek",orta:"Orta",dusuk:"Düşük"};
+const STAT={open:["Cevap bekliyor","var(--acc)"],drafted:["Taslak hazır","var(--ink)"],answered:["Cevaplandı","var(--ok)"]};
+const JOBN={sabah:"Sabah raporu (toplayıcı + analiz)",plan:"Cevap planlayıcı",yaz:"Cevap yazarı",taslak:"Outlook taslağı",gonder:"E-posta gönderimi"};
+const TABS=[["bugun","Bugün"],["gruplar","Soru grupları"],["tek","Tek cevaplar"],["gelen","Gelen kutusu"],["aksiyon","Aksiyonlar"],["ajanlar","Ajanlar"]];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const catOf=c=>CATS[c]?c:"diger";
+const safeUrl=u=>/^https:\/\//.test(u||"")?u:"";
+const trDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||"");if(!m)return s||"";return new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString("tr-TR",{day:"numeric",month:"long"})};
+let D={mails:{},groups:{},actions:{},reports:{},isler:[]},timer=null;
+const S={view:"bugun",gsel:null,tsel:null,gf:"open",tf:"open",af:"open",if:"all",icat:"",ilim:15,iq:"",rep:null};
+try{const k=JSON.parse(localStorage.getItem("posta-pano")||"{}");if(k.ilim!=null)S.ilim=k.ilim}catch{}
+const today=()=>D.bugun||new Date().toISOString().slice(0,10);
+$("today").textContent=new Date().toLocaleDateString("tr-TR",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+const note=t=>{$("note").classList.toggle("on",!!t);$("notetxt").textContent=t||""};
+const groups=tek=>Object.values(D.groups).filter(g=>!!g.tekil===tek);
+const running=(tur,grup)=>(D.isler||[]).filter(i=>i.durum==="calisiyor"&&(!tur||i.tur===tur)&&(!grup||i.grup===grup));
+
+async function api(path,body){
+  const r=await fetch(path,body?{method:"POST",headers:{"Content-Type":"application/json","X-Pano":"1"},body:JSON.stringify(body)}:{cache:"no-store"});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.hata||("HTTP "+r.status));return j;
+}
+async function yukle(){
+  try{D=await api("/api/durum")}catch{note("Pano sunucusuna ulaşılamıyor. 'Posta Asistani' kısayolunu yeniden açın.");return}
+  render();clearTimeout(timer);timer=setTimeout(yukle,running().length?3000:20000);
+}
+async function calistir(tur,grup){try{await api("/api/calistir",{tur,grup});note(JOBN[tur]+" başladı. Bitince pano kendiliğinden güncellenir.")}catch(e){note(e.message)}yukle()}
+
+/* ---------- gezinme ---------- */
+function git(v){if(!TABS.some(t=>t[0]===v))v="bugun";S.view=v;if(location.hash!=="#"+v)history.replaceState(null,"","#"+v);
+  for(const [k] of TABS)$("v-"+k).classList.toggle("on",k===v);renderTabs();window.scrollTo({top:0})}
+window.addEventListener("hashchange",()=>git(location.hash.slice(1)));
+function renderTabs(){
+  const n={gruplar:groups(false).filter(g=>g.status!=="answered").length,tek:groups(true).filter(g=>g.status!=="answered").length,
+    gelen:Object.values(D.mails).filter(m=>m.okundu===false).length,aksiyon:Object.values(D.actions).filter(a=>a.status!=="done"&&a.due&&a.due<=today()).length};
+  $("tabs").innerHTML=TABS.map(([k,t])=>`<button class="tab ${S.view===k?"on":""}" data-tab="${k}">${t}${n[k]?`<span class="n ${k==="aksiyon"||k==="gelen"?"hot":""}">${n[k]}</span>`:""}</button>`).join("");
+}
+
+function render(){
+  const st=$("status");
+  const [t,c]=!D.claude?["Claude Code bulunamadı","var(--acc)"]:!D.outlook?["config.json: universite_adresi eksik","var(--acc)"]:running().length?["Ajan çalışıyor…","var(--acc)"]:["Hazır","var(--ok)"];
+  st.innerHTML=`<span class="dot" style="background:${c}"></span>${esc(t)}`;
+  const rs=running("sabah").length;$("sync").disabled=!!rs;$("sync").textContent=rs?"Analiz sürüyor…":"E-postaları çek ve analiz et";
+  $("busy").classList.toggle("on",!!running().length);$("busytxt").textContent=running().map(i=>JOBN[i.tur]).join(", ")+" çalışıyor…";
+  renderTabs();renderBugun();renderList(false);renderList(true);renderInbox();renderActions();renderJobs();
+}
+
+/* ---------- bugün ---------- */
+function renderBugun(){
+  const reps=Object.values(D.reports).sort((a,b)=>b.date<a.date?-1:1),r=reps.find(x=>x.date===S.rep)||reps[0];
+  $("k1").textContent=r?.total??Object.keys(D.mails).length;
+  $("k2").textContent=groups(false).filter(g=>g.status!=="answered").length;
+  $("k3").textContent=groups(true).filter(g=>g.status!=="answered").length;
+  $("k4").textContent=Object.values(D.actions).filter(a=>a.status!=="done"&&a.due&&a.due<=today()).length;
+  renderTodo();
+  if(!r){$("headline").textContent="Henüz rapor yok: “E-postaları çek ve analiz et” ile başlayın";["highlights","hist"].forEach(i=>$(i).innerHTML="");return}
+  $("repdate").textContent=(r.date===today()?"Bugün, ":"")+trDate(r.date);
+  $("repby").textContent=r.by==="zamanlanmis"?"Sabah görevi hazırladı":r.by==="panel"?"Panodan hazırlandı":r.by==="elle"?"Claude Code'dan hazırlandı":"";
+  $("headline").textContent=r.headline||"";
+  $("highlights").innerHTML=(r.highlights||[]).map(h=>`<li>${esc(h)}</li>`).join("");
+  $("hist").innerHTML=reps.length>1?reps.slice(0,8).map(x=>`<button data-act="rep" data-id="${esc(x.date)}" class="${x===r?"on":""}">${esc(trDate(x.date))}</button>`).join(""):"";
+}
+
+function gunFark(due){const t=new Date(today()+"T00:00"),d=new Date(due+"T00:00");return Math.round((d-t)/864e5)}
+function dueBadge(due){if(!due)return"";const f=gunFark(due);return f<0?`<span class="badge late">${-f} gün gecikti</span>`:f===0?'<span class="badge today">Bugün</span>':f===1?'<span class="badge soon">Yarın</span>':`<span class="badge soon">${esc(trDate(due))}</span>`}
+function renderTodo(){
+  const pr={yuksek:0,orta:1,dusuk:2};
+  const acts=Object.values(D.actions).filter(a=>a.status!=="done").sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(pr[a.priority]??1)-(pr[b.priority]??1));
+  const items=acts.filter(a=>(a.due&&gunFark(a.due)<=3)||a.priority==="yuksek").slice(0,7).map(a=>`<li><input type="checkbox" data-act="toggle" data-id="${esc(a.id)}" aria-label="Tamamlandı"><div><div class="t">${dueBadge(a.due)}${esc(a.title)}</div>${a.source?`<div class="s">${esc(a.source)}</div>`:""}</div><span></span></li>`);
+  const gg=groups(false).filter(g=>g.status!=="answered"),tg=groups(true).filter(g=>g.status!=="answered");
+  if(gg.length)items.push(`<li><span class="ico">${gg.length}</span><div><div class="t">Soru grubuna toplu cevap ver</div><div class="s">${gg.slice(0,3).map(g=>esc(g.title)+" ("+esc(g.count)+")").join(" · ")}</div></div><button class="go" data-go="gruplar">Aç →</button></li>`);
+  if(tg.length)items.push(`<li><span class="ico">${tg.length}</span><div><div class="t">Tek e-postaya cevap</div><div class="s">${tg.slice(0,3).map(g=>esc(g.senders?.[0]?.name||g.senders?.[0]?.email||"")).join(" · ")}</div></div><button class="go" data-go="tek">Aç →</button></li>`);
+  const kalan=acts.length-items.filter(x=>x.includes('data-act="toggle"')).length;
+  if(kalan>0)items.push(`<li><span></span><div class="s">${kalan} aksiyon daha</div><button class="go" data-go="aksiyon">Tümü →</button></li>`);
+  $("todo").innerHTML=items.join("")||'<li><span></span><div class="t">Bekleyen iş yok.</div><span></span></li>';
+}
+
+/* ---------- gruplar / tek cevaplar ---------- */
+function renderList(tek){
+  const all=groups(tek),f=tek?S.tf:S.gf,ord={open:0,drafted:1,answered:2};
+  $(tek?"tfil":"gfil").innerHTML=[["open","Bekleyen",all.filter(g=>g.status!=="answered").length],["answered","Cevaplanan",all.filter(g=>g.status==="answered").length],["all","Tümü",all.length]]
+    .map(([k,t,n])=>`<button data-act="${tek?"tf":"gf"}" data-id="${k}" class="${f===k?"on":""}">${t} · ${n}</button>`).join("");
+  const gs=all.filter(g=>f==="all"||(f==="open"?g.status!=="answered":g.status==="answered")).sort((a,b)=>(ord[a.status]??0)-(ord[b.status]??0)||(b.updated||0)-(a.updated||0));
+  const key=tek?"tsel":"gsel";
+  if(!S[key]||!D.groups[S[key]]||!gs.some(g=>g.id===S[key]))S[key]=gs[0]?.id||null;
+  $(tek?"tlist":"glist").innerHTML=gs.map(g=>{const s=STAT[g.status]||STAT.open;return`<button class="card ${g.id===S[key]?"on":""}" data-act="${tek?"tsel":"gsel"}" data-id="${esc(g.id)}">
+    <div class="ctop"><b>${esc(tek?(g.senders?.[0]?.name||g.senders?.[0]?.email||""):g.title)}</b>${tek?"":`<span class="num">${esc(g.count)}</span>`}</div>
+    ${tek?`<div class="small mut" style="margin-top:4px">${esc(g.orijinal_konu||g.title)}</div>`:""}
+    <div class="meta"><span class="chip"><span class="dot" style="background:${s[1]}"></span>${s[0]}</span>${running("",g.id).length?'<span class="chip today">Ajan çalışıyor</span>':""}</div></button>`}).join("")
+    ||`<div class="empty">${tek?"Henüz tek cevap yok. Gelen kutusunda bir e-postanın yanındaki <b>Cevapla</b> düğmesine basın.":"Bu filtrede grup yok. Aynı konuda en az iki e-posta gelince grup oluşur."}</div>`;
+  renderDetail(tek);
+}
+const lastDetail={};
+function renderDetail(tek,force){
+  const el=$(tek?"tdetail":"gdetail"),g=D.groups[S[tek?"tsel":"gsel"]];
+  const key=JSON.stringify([g?.id,g?.updated,g?.status,running("",g?.id||"-").map(i=>i.tur)]);
+  if(!force&&lastDetail[tek]===key)return;
+  if(!force&&el.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
+  lastDetail[tek]=key;
+  if(!g){el.innerHTML='<p class="mut">Soldan seçin.</p>';return}
+  const s=STAT[g.status]||STAT.open,plan=g.plan,ans=g.answers||{},emails=(g.senders||[]).map(x=>x.email).filter(Boolean);
+  const rp=running("plan",g.id).length,ry=running("yaz",g.id).length,rt=running("taslak",g.id).length,rg=running("gonder",g.id).length;
+  const m=g.mail&&D.mails[g.mail];
+  el.innerHTML=`<div class="meta" style="margin:0 0 10px"><span class="chip"><span class="dot" style="background:${s[1]}"></span>${s[0]}</span>${tek?`<span class="chip">${esc(emails[0]||"")}</span>`:`<span class="chip">${CATS[catOf(g.category)]}</span><span class="chip">${esc(g.count)} kişi</span>`}</div>
+   <h3>${esc(tek?(g.orijinal_konu||g.title):g.title)}</h3>
+   <p style="margin:8px 0 0">${esc(g.question)}</p>
+   ${tek&&m&&safeUrl(m.link)?`<p class="small" style="margin-top:6px"><a href="${esc(m.link)}" target="_blank" rel="noopener">Asıl e-postayı Outlook'ta aç</a></p>`:""}
+   ${!tek&&g.samples?.length?`<ul class="q small mut">${g.samples.slice(0,4).map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+   ${!tek?`<details style="margin-top:10px"><summary class="small">Gönderenler (${emails.length})</summary><p class="small mut">${(g.senders||[]).map(x=>esc(x.name||x.email)).join(", ")}</p></details>`:""}
+   <div class="row"><button class="sm ghost" data-act="answered">${g.status==="answered"?"Tekrar açık yap":"Cevaplandı olarak işaretle"}</button></div>
+   <div class="step"><h4><span>1</span>Nasıl cevap verelim?</h4>
+   ${rp?'<p class="run"><span class="spin"></span>Cevap planlayıcı çalışıyor…</p>':plan?`<div class="heads">${(plan.structure||[]).map(n=>`<span>${esc(n.heading)}</span>`).join("")}</div>
+     <details ${S.detay?"open":""} ontoggle="S.detay=this.open"><summary class="small" style="cursor:pointer">Ayrıntılı göster</summary><ul class="tree" style="margin-top:8px">${(plan.structure||[]).map(n=>`<li><b>${esc(n.heading)}</b>${n.points?.length?`<ul>${n.points.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>`:""}</li>`).join("")}</ul>${plan.individual?.length?`<p class="small"><b>Ayrıca tek tek dönülecekler:</b> ${plan.individual.map(i=>esc(i.name||i.email)+": "+esc(i.reason)).join("; ")}</p>`:""}</details>
+     <p class="small mut" style="margin:10px 0 0">Cevabı yazmak için şunları doldurun (bilmediklerinizi boş bırakın):</p>
+     <div class="fq">${(plan.questions||[]).map((q,i)=>`<label>${esc(q)}<input data-ans="${i}" value="${esc(ans[i]||"")}"></label>`).join("")}<label>Eklemek istedikleriniz<textarea id="gnotes" rows="2">${esc(g.notes||"")}</textarea></label></div>
+     <div class="row"><button class="ghost" data-act="plan">Planı yeniden öner</button><button class="pri" data-act="yaz" ${ry?"disabled":""}>${ry?"Cevap yazarı çalışıyor…":"Kaydet ve cevabı yaz"}</button></div>`
+   :`<p class="mut small">Ajan ${tek?"e-postayı":"gruptaki soruları"} okuyup bir plan çıkarır ve size eksik bilgileri sorar.</p><div class="row"><button class="pri" data-act="plan">Cevap planını öner</button></div>`}</div>
+   ${g.draft?`<div class="step"><h4><span>2</span>${tek?"Cevap":"Toplu cevap"}</h4>
+     <label class="f">Konu<input id="subj" value="${esc(g.draft.subject)}"></label>
+     <label class="f">Metin<textarea id="body">${esc(g.draft.body)}</textarea></label>
+     <p class="small mut">${tek?`Doğrudan ${esc(emails[0]||"")} adresine, Outlook'ta asıl yazışmanın içinde yanıt olarak gider.`:`${emails.length} öğrenci Gizli (BCC) alanında; Kime alanında kendi adresiniz.`} Gönderen: ${esc(D.gonderen||"")}</p>
+     ${g.sent?`<p class="run" style="color:var(--ok)">✓ ${esc(g.sent.at)} tarihinde ${esc(g.sent.count)} kişiye gönderildi${g.sent.eksik?" (bir kısmı gitmedi)":""}.</p>`:""}
+     <div class="row"><button class="pri" data-act="gonderb" ${rg?"disabled":""}>${rg?"Gönderiliyor…":(tek?"Cevabı gönder":"Öğrencilere gönder ("+emails.length+")")}</button>
+     <button class="ghost" data-act="taslak" ${rt?"disabled":""}>${rt?"Taslak oluşturuluyor…":"Outlook'a taslak koy"}</button>
+     <button class="ghost" data-act="kaydet">Metni kaydet</button><button class="ghost" data-act="copybody">Kopyala</button></div>
+     <p class="small" id="cpmsg_${tek?"t":"g"}" aria-live="polite"></p>
+     ${(g.draftLinks||[]).filter(safeUrl).length?`<div class="row">${g.draftLinks.filter(safeUrl).map((u,i)=>`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">Taslağı Outlook'ta aç${g.draftLinks.length>1?" "+(i+1):""}</a>`).join("")}</div>`:""}</div>`:""}`;
+}
+
+/* ---------- gelen kutusu ---------- */
+function renderInbox(){
+  const all=Object.values(D.mails);
+  const cnt={all:all.length,unread:all.filter(m=>m.okundu===false).length,reply:all.filter(m=>m.needsReply).length};
+  $("ifil").innerHTML=[["all","Tümü"],["unread","Okunmamış"],["reply","Cevap bekleyen"]].map(([k,t])=>`<button data-act="if" data-id="${k}" class="${S.if===k?"on":""}">${t} · ${cnt[k]}</button>`).join("");
+  const cats=Object.keys(CATS).filter(k=>all.some(m=>catOf(m.category)===k));
+  const cs=$("icat");if(cs.dataset.k!==cats.join()){cs.dataset.k=cats.join();cs.innerHTML='<option value="">Tüm kategoriler</option>'+cats.map(k=>`<option value="${k}">${CATS[k]}</option>`).join("")}
+  cs.value=S.icat;$("ilim").value=String(S.ilim);
+  const q=S.iq.toLocaleLowerCase("tr");
+  const list=all.filter(m=>(S.if==="all"||(S.if==="unread"?m.okundu===false:m.needsReply))&&(!S.icat||catOf(m.category)===S.icat)
+    &&(!q||[m.name,m.from,m.subject,m.summary].join(" ").toLocaleLowerCase("tr").includes(q)))
+    .sort((a,b)=>((a.okundu===false)?0:1)-((b.okundu===false)?0:1)||(b.date||"").localeCompare(a.date||""));
+  const shown=S.ilim?list.slice(0,S.ilim):list;
+  $("inbox").innerHTML=shown.map(m=>{const u=safeUrl(m.link),g=m.group&&D.groups[m.group],tg=D.groups["g-tek-"+(m.id||"").slice(2)];
+    return`<div class="mail ${m.okundu===false?"":"read"}"><span class="u" title="${m.okundu===false?"Okunmamış":""}"></span>
+    <div class="who"><b>${esc(m.name||m.from)}</b><span>${esc(trDate(m.date))} ${esc((m.date||"").slice(11,16))}</span></div>
+    <div class="subw"><div class="sub">${u?`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(m.subject||"(konusuz)")}</a>`:esc(m.subject||"(konusuz)")}</div><div class="sum">${esc(m.summary)}</div></div>
+    <div class="act"><span class="chip"><span class="dot" style="background:${CCOL[catOf(m.category)]}"></span>${CATS[catOf(m.category)]}</span>
+    ${g?`<button class="sm ghost" data-act="opengrp" data-id="${esc(g.id)}">Grup</button>`:`<button class="sm ${tg?"ghost":""}" data-act="tekil" data-id="${esc(m.id)}">${tg?"Cevabı aç":"Cevapla"}</button>`}</div></div>`}).join("")
+    ||'<div class="empty">Bu filtrede e-posta yok.</div>';
+  $("imore").innerHTML=S.ilim&&list.length>shown.length?`<button class="ghost" data-act="more">${list.length-shown.length} e-posta daha göster</button>`:list.length?`<span class="small mut">${list.length} e-posta gösteriliyor</span>`:"";
+}
+
+/* ---------- aksiyonlar ---------- */
+function renderActions(){
+  const all=Object.values(D.actions),t=today(),pr={yuksek:0,orta:1,dusuk:2};
+  $("afil").innerHTML=[["open","Açık",all.filter(a=>a.status!=="done").length],["due","Bugün / gecikmiş",all.filter(a=>a.status!=="done"&&a.due&&a.due<=t).length],["done","Tamamlanan",all.filter(a=>a.status==="done").length]].map(([k,x,n])=>`<button data-act="af" data-id="${k}" class="${S.af===k?"on":""}">${x} · ${n}</button>`).join("");
+  const list=all.filter(a=>S.af==="done"?a.status==="done":S.af==="due"?a.status!=="done"&&a.due&&a.due<=t:a.status!=="done")
+    .sort((a,b)=>S.af==="done"?(b.doneAt||0)-(a.doneAt||0):(a.due||"9999").localeCompare(b.due||"9999")||(pr[a.priority]??1)-(pr[b.priority]??1));
+  const row=a=>{const f=a.due?gunFark(a.due):null,cls=a.status==="done"?"":f===null?"none":f<0?"late":f===0?"today":"";
+    const [g,ay]=a.due?[a.due.slice(8,10),new Date(a.due+"T00:00").toLocaleDateString("tr-TR",{month:"short"})]:["—",""];
+    const lnk=a.grup&&D.groups[a.grup]?`<button class="sm ghost" data-act="opengrp" data-id="${esc(a.grup)}">Gruba git</button>`:"";
+    return`<div class="arow ${a.status==="done"?"done":""}"><input type="checkbox" data-act="toggle" data-id="${esc(a.id)}" ${a.status==="done"?"checked":""} aria-label="Tamamlandı">
+      <div class="dt ${cls}">${f===null?"Tarihsiz":esc(g)}${a.due?`<small>${f<0&&a.status!=="done"?"gecikti":f===0?"bugün":esc(ay)}</small>`:""}</div>
+      <div><div class="at">${a.priority==="yuksek"?'<span class="pri-y">● </span>':""}${esc(a.title)}</div>${a.detail?`<div class="ad">${esc(a.detail)}</div>`:""}
+      <div class="src">${a.source?esc(a.source):""}${a.status==="done"&&a.otomatik?" · cevap gönderilince kendiliğinden tamamlandı":""}</div></div>
+      <div style="display:flex;gap:6px">${lnk}<button class="sm ghost" data-act="delact" data-id="${esc(a.id)}">Sil</button></div></div>`};
+  const order=["ogrenci","idari","toplanti","takip","diger"];
+  $("alist").innerHTML=order.map(k=>{const xs=list.filter(a=>catOf(a.category)===k);return xs.length?`<li class="acat"><h3>${CATS[k]}<span class="c">${xs.length}</span></h3>${xs.map(row).join("")}</li>`:""}).join("")
+    ||'<li class="empty">Bu filtrede aksiyon yok.</li>';
+}
+/* ---------- ajanlar ---------- */
+function renderJobs(){
+  const open=new Set([...document.querySelectorAll("#joblist details[open]")].map(d=>d.dataset.id));
+  $("joblist").innerHTML=(D.isler||[]).map(i=>`<details class="job" data-id="${esc(i.id)}" ${open.has(i.id)?"open":""}><summary>${i.durum==="calisiyor"?'<span class="spin" style="color:var(--acc)"></span>':i.durum==="bitti"?'<span class="chip" style="color:var(--ok)">Bitti</span>':'<span class="chip late">Hata</span>'}<span>${esc(JOBN[i.tur])}${i.grup?" · "+esc(D.groups[i.grup]?.title||i.grup):""}</span><span class="mut small">${new Date(i.basladi).toLocaleTimeString("tr-TR",{hour:"2-digit",minute:"2-digit"})}</span></summary><pre>${esc(i.kuyruk)}</pre></details>`).join("")
+    ||'<p class="mut">Bu oturumda henüz iş çalışmadı. Sabah görevinin kayıtları <code>data/loglar</code> klasöründedir.</p>';
+}
+
+/* ---------- olaylar ---------- */
+const cur=()=>D.groups[S.view==="tek"?S.tsel:S.gsel];
+const answers=()=>{const a={};document.querySelectorAll(`#${S.view==="tek"?"tdetail":"gdetail"} [data-ans]`).forEach(i=>a[i.dataset.ans]=i.value);return a};
+const fld=id=>document.querySelector(`#${S.view==="tek"?"tdetail":"gdetail"} #${id}`);
+const save=()=>{try{localStorage.setItem("posta-pano",JSON.stringify({ilim:S.ilim}))}catch{}};
+document.addEventListener("click",async ev=>{
+  const tb=ev.target.closest("[data-tab]");if(tb){git(tb.dataset.tab);return}
+  const go=ev.target.closest("[data-go]");if(go){git(go.dataset.go);return}
+  const b=ev.target.closest("[data-act]");if(!b)return;const a=b.dataset.act,id=b.dataset.id;const g=cur();
+  try{
+  if(a==="sync")calistir("sabah");
+  else if(a==="closenote")note("");
+  else if(a==="gsel"){S.gsel=id;renderList(false)}
+  else if(a==="tsel"){S.tsel=id;renderList(true)}
+  else if(a==="gf"){S.gf=id;renderList(false)}
+  else if(a==="tf"){S.tf=id;renderList(true)}
+  else if(a==="if"){S.if=id;renderInbox()}
+  else if(a==="more"){S.ilim=0;save();renderInbox()}
+  else if(a==="af"){S.af=id;renderActions()}
+  else if(a==="rep"){S.rep=id;renderBugun()}
+  else if(a==="opengrp"){S.gf="all";S.gsel=id;renderList(false);git("gruplar")}
+  else if(a==="tekil"){const r=await api("/api/tekil",{id});S.tf="all";S.tsel=r.grup;await yukle();renderDetail(true,true);git("tek")}
+  else if(!g)return;
+  else if(a==="plan")calistir("plan",g.id);
+  else if(a==="yaz"){await api("/api/grup",{id:g.id,answers:answers(),notes:fld("gnotes")?.value||""});calistir("yaz",g.id)}
+  else if(a==="kaydet"){await api("/api/grup",{id:g.id,draft:{subject:fld("subj").value,body:fld("body").value}});note("Metin kaydedildi.");yukle()}
+  else if(a==="taslak"){await api("/api/grup",{id:g.id,draft:{subject:fld("subj").value,body:fld("body").value}});calistir("taslak",g.id)}
+  else if(a==="answered"){await api("/api/grup",{id:g.id,status:g.status==="answered"?(g.draft?"drafted":"open"):"answered"});yukle()}
+  else if(a==="copybody"){try{await navigator.clipboard.writeText(fld("subj").value+"\n\n"+fld("body").value);note("Kopyalandı.")}catch{note("Kopyalanamadı.")}}
+  else if(a==="gonderb"){const sub=fld("subj").value,n=(g.senders||[]).filter(x=>x.email).length;
+    const msg=g.tekil?`"${sub}" konulu cevap ${(g.senders||[])[0]?.email||""} adresine ${D.gonderen||""} adresinden GÖNDERİLECEK.`
+      :`"${sub}" konulu e-posta ${n} öğrenciye Gizli (BCC) olarak ${D.gonderen||""} adresinden GÖNDERİLECEK.\n\nAlıcılar: ${(g.senders||[]).map(x=>x.name||x.email).join(", ")}`;
+    if(!confirm(msg+"\n\nBu işlem geri alınamaz. Gönderilsin mi?"))return;
+    await api("/api/grup",{id:g.id,draft:{subject:sub,body:fld("body").value}});
+    await api("/api/calistir",{tur:"gonder",grup:g.id,onay:"evet"});note("Gönderim başladı.");yukle()}
+  }catch(e){note(e.message)}
+});
+document.addEventListener("change",ev=>{const t=ev.target;
+  if(t.dataset.act==="toggle"){const x=D.actions[t.dataset.id];api("/api/aksiyon",{id:t.dataset.id,status:x.status==="done"?"open":"done"}).then(yukle,e=>note(e.message))}
+  else if(t.id==="icat"){S.icat=t.value;renderInbox()}
+  else if(t.id==="ilim"){S.ilim=+t.value;save();renderInbox()}});
+document.addEventListener("input",ev=>{if(ev.target.id==="iq"){S.iq=ev.target.value;renderInbox()}});
+document.addEventListener("click",async ev=>{const b=ev.target.closest('[data-act="delact"]');if(b){try{await api("/api/aksiyon",{id:b.dataset.id,sil:true});yukle()}catch(e){note(e.message)}}});
+$("addf").addEventListener("submit",async ev=>{ev.preventDefault();try{await api("/api/aksiyon-ekle",{title:$("nt").value,due:$("nd").value,priority:$("np").value});$("nt").value="";$("nd").value="";yukle()}catch(e){note(e.message)}});
+git(location.hash.slice(1)||"bugun");yukle();
+}
+</script>
+</body>
+</html>

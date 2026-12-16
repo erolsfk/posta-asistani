@@ -1,0 +1,6 @@
+config.json
+data/
+__pycache__/
+_yedek_gmail_surumu/
+*.log
+.claude/settings.local.json
