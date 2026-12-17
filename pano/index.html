@@ -130,6 +130,8 @@ header .wrap{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justif
   <div class="brand"><div class="logo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a0703" stroke-width="2.4" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="m3 6 9 7 9-7"/></svg></div>
   <div><h1>Posta asistanı</h1><div class="mut small" id="today"></div></div></div>
   <div class="hdr-r"><span id="status" class="chip"><span class="dot" style="background:var(--mut)"></span>Yükleniyor</span>
+  <select id="gunsec" title="Kaç günlük e-posta çekilsin" style="height:42px;border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;background:var(--bg)">
+    <option value="1">Son 1 gün</option><option value="3">Son 3 gün</option><option value="7">Son 7 gün</option><option value="14">Son 14 gün</option><option value="30">Son 30 gün</option></select>
   <button class="pri" id="sync" data-act="sync">E-postaları çek ve analiz et</button></div>
 </div></header>
 <nav class="tabs" aria-label="Bölümler"><div class="wrap" id="tabs"></div></nav>
@@ -227,7 +229,7 @@ async function yukle(){
   try{D=await api("/api/durum")}catch{note("Pano sunucusuna ulaşılamıyor. 'Posta Asistani' kısayolunu yeniden açın.");return}
   render();clearTimeout(timer);timer=setTimeout(yukle,running().length?3000:20000);
 }
-async function calistir(tur,grup){try{await api("/api/calistir",{tur,grup});note(JOBN[tur]+" başladı. Bitince pano kendiliğinden güncellenir.")}catch(e){note(e.message)}yukle()}
+async function calistir(tur,grup,gun){try{await api("/api/calistir",{tur,grup,gun});note(JOBN[tur]+" başladı. Bitince pano kendiliğinden güncellenir.")}catch(e){note(e.message)}yukle()}
 
 /* ---------- gezinme ---------- */
 function git(v){if(!TABS.some(t=>t[0]===v))v="bugun";S.view=v;if(location.hash!=="#"+v)history.replaceState(null,"","#"+v);
@@ -243,7 +245,8 @@ function render(){
   const st=$("status");
   const [t,c]=!D.claude?["Claude Code bulunamadı","var(--acc)"]:!D.outlook?["config.json: universite_adresi eksik","var(--acc)"]:running().length?["Ajan çalışıyor…","var(--acc)"]:["Hazır","var(--ok)"];
   st.innerHTML=`<span class="dot" style="background:${c}"></span>${esc(t)}`;
-  const rs=running("sabah").length;$("sync").disabled=!!rs;$("sync").textContent=rs?"Analiz sürüyor…":"E-postaları çek ve analiz et";
+  {const sel=$("gunsec");if(!sel.dataset.ok){let v=null;try{v=localStorage.getItem("posta-gun")}catch(e){}v=v||String(D.gun||1);if(![...sel.options].some(o=>o.value===v))sel.add(new Option("Son "+v+" gün",v));sel.value=v;sel.dataset.ok=1}}
+  const rs=running("sabah").length;$("gunsec").disabled=!!rs;$("sync").disabled=!!rs;$("sync").textContent=rs?"Analiz sürüyor…":"E-postaları çek ve analiz et";
   $("busy").classList.toggle("on",!!running().length);$("busytxt").textContent=running().map(i=>JOBN[i.tur]).join(", ")+" çalışıyor…";
   renderTabs();renderBugun();renderList(false);renderList(true);renderInbox();renderActions();renderJobs();
 }
@@ -388,7 +391,7 @@ document.addEventListener("click",async ev=>{
   const go=ev.target.closest("[data-go]");if(go){git(go.dataset.go);return}
   const b=ev.target.closest("[data-act]");if(!b)return;const a=b.dataset.act,id=b.dataset.id;const g=cur();
   try{
-  if(a==="sync")calistir("sabah");
+  if(a==="sync"){const gv=$("gunsec").value;try{localStorage.setItem("posta-gun",gv)}catch(e){}calistir("sabah","",gv)}
   else if(a==="closenote")note("");
   else if(a==="gsel"){S.gsel=id;renderList(false)}
   else if(a==="tsel"){S.tsel=id;renderList(true)}

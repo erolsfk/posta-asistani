@@ -8,7 +8,8 @@ allowed-tools: Bash(python tools/veri.py *) PowerShell(python tools/veri.py *) m
 
 Sabah raporu orkestrasyonunu çalıştır. Argümanlar: $ARGUMENTS (ilki gün sayısı, ikincisi kaynak; gün boşsa ayarlardaki değer, kaynak boşsa `elle`).
 
-1. **toplayici** ajanını çağır: e-postaları çeksin (gün sayısı verildiyse `--gun` ile). Dönen dosya yolunu al.
+1. **toplayici** ajanını çağır: e-postaları çeksin. Gün sayısı verildiyse ona açıkça "gün sayısı: <sayı>" de
+   (ajan `okuma-ayari --gun <sayı>` kullanır). Dönen dosya yolunu al.
    Toplayıcı "ulaşılamadı" ya da "kurulamadı" derse bu mesajı aynen döndür ve DUR.
    0 e-posta geldiyse "Yeni e-posta yok." de ve DUR.
 2. **analiz** ajanını çağır: ona dosya yolunu ve kaynağı (`zamanlanmis`, `panel` ya da `elle`) ver.

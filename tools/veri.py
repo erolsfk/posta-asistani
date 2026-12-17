@@ -9,7 +9,7 @@ Kullanım:
   python tools/veri.py plan-kaydet <grup> <plan.json>
   python tools/veri.py cevap-kaydet <grup> <cevaplar.json>
   python tools/veri.py taslak-kaydet <grup> <taslak.json>
-  python tools/veri.py okuma-ayari                     # okuma kanalı ve arama ayarları (şifresiz)
+  python tools/veri.py okuma-ayari [--gun N]          # arama ayarları; --gun verilirse ayardaki gün sayısı yerine N gün
   python tools/veri.py gelen-kaydet <ham.json>          # Outlook arama sonuçlarını data/gelen/<tarih>.json'a yazar
   python tools/veri.py uygula-bekleyen [kaynak]        # bugünün analizi panoya işlenmemişse işler (sabah betiği)
   python tools/veri.py taslak-baglanti-kaydet <grup> <bağlantı>...   # Outlook taslak bağlantılarını kaydeder
@@ -320,9 +320,9 @@ def taslak_kaydet(gid, t):
     return "Taslak metni kaydedildi."
 
 
-def okuma_ayari():
+def okuma_ayari(gun=None):
     a = ayarlar()
-    gun = max(1, int(a.get("gun") or 1))
+    gun = max(1, min(60, int(gun or a.get("gun") or 1)))
     return {"gun": gun, "en_fazla": max(1, min(200, int(a.get("en_fazla") or 60))),
             "baslangic": (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=gun)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "universite_adresi": a.get("universite_adresi") or ""}
@@ -499,7 +499,13 @@ def main(argv):
         print("Panoya işlenmemiş analiz bulundu, işleniyor: " + uygula(json_oku(yol), argv[1] if len(argv) > 1 else "zamanlanmis"))
         print(ozet())
     elif k == "okuma-ayari":
-        print(json.dumps(okuma_ayari(), ensure_ascii=False))
+        gun = None
+        if "--gun" in argv:
+            try:
+                gun = int(argv[argv.index("--gun") + 1])
+            except (IndexError, ValueError):
+                raise SystemExit("Kullanım: okuma-ayari [--gun <1-60>]")
+        print(json.dumps(okuma_ayari(gun), ensure_ascii=False))
     elif k == "gelen-kaydet":
         print(gelen_kaydet(json_oku(argv[1])))
     elif k == "tekillestir":

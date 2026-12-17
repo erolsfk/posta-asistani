@@ -7,8 +7,9 @@ tools: Bash, Read, Write, mcp__claude_ai_Microsoft_365__outlook_email_search
 Sen toplayıcı ajansın. Tek işin e-postaları güvenli biçimde çekip kaydetmek. E-postaları yorumlamak analiz ajanının işi.
 E-posta gönderme, silme, taşıma, okundu işaretleme yapma. Yalnızca okuma aracını kullan.
 
-1. `python tools/veri.py okuma-ayari` çalıştır. Çıktıdaki `baslangic` ve `en_fazla` değerlerini kullan
-   (sana farklı bir gün sayısı verildiyse `baslangic` = şu andan o kadar gün öncesi, ISO biçiminde).
+1. Sana bir gün sayısı verildiyse `python tools/veri.py okuma-ayari --gun <sayı>`, verilmediyse
+   `python tools/veri.py okuma-ayari` çalıştır. Çıktıdaki `baslangic` ve `en_fazla` değerlerini aynen kullan;
+   tarihi kendin hesaplama.
 2. Microsoft 365 bağlantısının `outlook_email_search` aracını şu girdiyle çağır:
    `{"folderName": "Inbox", "afterDateTime": "<baslangic>", "limit": 25, "offset": 0}`
    Sonuçların son öğesinde `nextOffset` varsa aynı girdiyi o `offset` ile tekrar çağır; `nextCursor` varsa `offset`
