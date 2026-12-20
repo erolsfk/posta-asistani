@@ -22,7 +22,7 @@ import veri  # noqa: E402
 PORT = int(os.environ.get("POSTA_PANO_PORT", "8765"))
 PANO = os.path.join(veri.KOK, "pano", "index.html")
 LOGLAR = os.path.join(veri.DATA, "loglar")
-IZINLI = "Bash(python tools/veri.py *),PowerShell(python tools/veri.py *),Bash(python tools\\veri.py *),PowerShell(python tools\\veri.py *),mcp__claude_ai_Microsoft_365__outlook_email_search"
+IZINLI = "Bash(python tools/veri.py *),PowerShell(python tools/veri.py *),Bash(python tools\\veri.py *),PowerShell(python tools\\veri.py *),Bash(python3 tools/veri.py *),Bash(py tools/veri.py *),PowerShell(python3 tools/veri.py *),PowerShell(py tools/veri.py *),Read(./**),Edit(./data/is/**),mcp__claude_ai_Microsoft_365__outlook_email_search,mcp__claude_ai_Microsoft_365__read_resource"
 ISLER = {}
 KILIT = threading.Lock()
 
@@ -31,9 +31,9 @@ def claude_komutu():
     return shutil.which("claude") or shutil.which("claude.exe") or shutil.which("claude.cmd")
 
 
-def is_baslat(tur, grup="", gun=1):
+def is_baslat(tur, grup="", gun=1, hedef="tum"):
     komutlar = {"sabah": f"/sabah-raporu {gun} panel", "plan": f"/cevap-plani {grup}", "yaz": f"/cevap-yaz {grup}",
-                "taslak": f"/taslak-olustur {grup}", "gonder": f"/gonder-onayli {grup}"}
+                "taslak": f"/taslak-olustur {grup}", "gonder": f"/gonder-onayli {grup} {hedef}"}
     ek = {"taslak": ",mcp__claude_ai_Microsoft_365__outlook_create_draft,mcp__claude_ai_Microsoft_365__outlook_create_reply_draft",
           "gonder": ",mcp__claude_ai_Microsoft_365__outlook_send_mail,mcp__claude_ai_Microsoft_365__outlook_create_reply_draft,mcp__claude_ai_Microsoft_365__outlook_send_draft"}
     istem = komutlar.get(tur, "")
@@ -112,6 +112,7 @@ class Isleyici(BaseHTTPRequestHandler):
                 d["gun"] = veri.okuma_ayari()["gun"]
             d["kanal"] = "outlook"
             d["gonderen"] = a.get("universite_adresi")
+            d["ad"] = a.get("ad") or ""
             return self.gonder(200, d)
         self.gonder(404, {"hata": "yok"})
 
@@ -135,7 +136,10 @@ class Isleyici(BaseHTTPRequestHandler):
                     gun = max(1, min(60, int(g.get("gun") or veri.okuma_ayari()["gun"])))
                 except (TypeError, ValueError):
                     return self.gonder(400, {"hata": "geçersiz gün sayısı"})
-                i, hata = is_baslat(tur, grup, gun)
+                hedef = g.get("hedef") or "tum"
+                if hedef not in ("tum", "kalan", "deneme"):
+                    return self.gonder(400, {"hata": "geçersiz hedef"})
+                i, hata = is_baslat(tur, grup, gun, hedef)
                 return self.gonder(409 if hata else 200, {"hata": hata} if hata else is_ozeti(i))
             if self.path == "/api/tekil":
                 gid = veri.tekil_grup(str(g.get("id") or ""))
@@ -170,7 +174,39 @@ class Isleyici(BaseHTTPRequestHandler):
                     alan["draft"] = {"subject": str(g["draft"].get("subject", ""))[:255], "body": str(g["draft"].get("body", ""))[:50000]}
                 if g.get("status") in ("open", "drafted", "answered"):
                     alan["status"] = g["status"]
+                if "haric" in g:
+                    alan["haric"] = sorted({str(x).strip().lower() for x in g["haric"] or [] if "@" in str(x)})[:500]
                 veri.grup_guncelle(gid, **alan)
+                return self.gonder(200, {"ok": True})
+            if self.path == "/api/akademik":
+                with veri.degistir() as d:
+                    k = d["akademik"].get(str(g.get("id") or ""))
+                    if not k:
+                        return self.gonder(404, {"hata": "kayıt yok"})
+                    if g.get("sil"):
+                        del d["akademik"][k["id"]]
+                    else:
+                        if g.get("yapilacak"):
+                            for y in k["yapilacaklar"]:
+                                if y["id"] == g["yapilacak"]:
+                                    y["done"] = bool(g.get("done"))
+                        if g.get("ekle"):
+                            t = str(g["ekle"]).strip()[:300]
+                            if t:
+                                k["yapilacaklar"].append({"id": "y-" + veri.kisa_id(k["id"] + t.lower() + str(time.time())), "text": t, "done": False})
+                        if g.get("durum") in ("acik", "sonuclandi", "arsiv"):
+                            k["durum"] = g["durum"]
+                        k["updated"] = veri.simdi_ms()
+                return self.gonder(200, {"ok": True})
+            if self.path == "/api/toplanti":
+                with veri.degistir() as d:
+                    t = d["toplantilar"].get(str(g.get("id") or ""))
+                    if not t:
+                        return self.gonder(404, {"hata": "kayıt yok"})
+                    if g.get("sil"):
+                        del d["toplantilar"][t["id"]]
+                    elif "bildirildi" in g:
+                        t["bildirildi"] = bool(g["bildirildi"])
                 return self.gonder(200, {"ok": True})
         except SystemExit as e:
             return self.gonder(404, {"hata": str(e)})
@@ -180,7 +216,7 @@ class Isleyici(BaseHTTPRequestHandler):
 def main():
     with contextlib.suppress(Exception):
         with veri.degistir() as d:
-            n = veri.tekillestir(d)
+            n = veri.tekillestir(d) + veri.kayitlari_temizle(d)
         if n:
             print(f"{n} yinelenen e-posta kaydı birleştirildi.")
     try:

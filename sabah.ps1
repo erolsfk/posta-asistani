@@ -10,7 +10,7 @@ $log = "data\loglar\sabah-$(Get-Date -Format 'yyyy-MM-dd-HHmm').log"
 "=== Sabah raporu $(Get-Date) ===" | Out-File $log -Encoding utf8
 & claude -p "/sabah-raporu 1 zamanlanmis" `
     --permission-mode acceptEdits `
-    --allowedTools "Bash(python tools/veri.py *),PowerShell(python tools/veri.py *),Bash(python tools\veri.py *),PowerShell(python tools\veri.py *),mcp__claude_ai_Microsoft_365__outlook_email_search" `
+    --allowedTools "Bash(python tools/veri.py *),PowerShell(python tools/veri.py *),Bash(python tools\veri.py *),PowerShell(python tools\veri.py *),Bash(python3 tools/veri.py *),Bash(py tools/veri.py *),PowerShell(python3 tools/veri.py *),PowerShell(py tools/veri.py *),Read(./**),Edit(./data/is/**),mcp__claude_ai_Microsoft_365__outlook_email_search,mcp__claude_ai_Microsoft_365__read_resource" `
     --permission-prompts none 2>&1 | Out-File $log -Append -Encoding utf8
 $kod = $LASTEXITCODE
 # Güvenlik ağı: analiz hazır ama panoya işlenmemişse burada işle

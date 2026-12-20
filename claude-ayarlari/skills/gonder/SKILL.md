@@ -9,7 +9,10 @@ allowed-tools: Bash(python tools/veri.py *) PowerShell(python tools/veri.py *) m
 Grup: $ARGUMENTS (boşsa `python tools/veri.py gruplar` ile listele ve hangisini göndermek istediğini sor).
 
 1. `python tools/veri.py gonderim-paketi <grup>` çalıştır. Hata verirse mesajı göster ve DUR.
-   `zaten_gonderildi` true ise önceki gönderimi söyle; kullanıcı açıkça yeniden göndermek istemezse DUR.
+   `zaten_gonderildi` true ise önceki gönderimi söyle. Gruba sonradan katılan öğrenciler varsa
+   `python tools/veri.py gonderim-paketi <grup> --hedef kalan` ile yalnızca onlara göndermeyi öner; kullanıcı açıkça
+   yeniden göndermek istemezse DUR. Kullanıcı önce kendine deneme isterse `--hedef deneme` paketini kullan
+   (yalnızca hocanın adresine, BCC yok) ve kaydı `--hedef deneme` ile yap.
 2. Kullanıcıya gönderilecek e-postayı AYNEN göster: konu, `body_text` metninin tamamı, alıcı sayısı ve
    alıcıların adları/adresleri (grup cevabında BCC'de olacaklar; tek e-postaya cevapta doğrudan öğrenciye, yazışmanın içinde). Gönderen: **üniversite adresi** (`to` alanındaki adres; Microsoft 365 bağlantısıyla).
 3. Şunu sor: **"Bu e-posta N öğrenciye <gönderen> adresinden gönderilsin mi? Göndermek için 'evet gönder' yazın."**
@@ -23,9 +26,11 @@ Grup: $ARGUMENTS (boşsa `python tools/veri.py gruplar` ile listele ve hangisini
    - **Grup cevabı**: `bcc_parcalari` içindeki HER parça için `outlook_send_mail` aracını bir kez çağır:
      `to` = [paketteki `to` adresi] (boşsa önce `get_me` ile kendi adresini öğren), `bcc` = o parça,
      `subject` = `subject`, `body` = `body_html`, `bodyType` = `"html"`.
-   Bir çağrı başarısız olursa DUR, kaç alıcıya gittiğini söyle, tekrar deneme.
+   Bir parça hata verirse onu YENİDEN DENEME (gitmiş olabilir); atla, diğerlerine devam et ve hangilerinin gittiğini not et.
 6. Sonucu kaydet:
-   `python tools/veri.py gonderildi-kaydet <grup> <giden alıcı sayısı> outlook` (yarım kaldıysa sona `eksik` ekle).
+   `python tools/veri.py gonderildi-kaydet <grup> <giden alıcı sayısı> outlook --hedef <hedef> --parcalar <gidenler, ör. 1,2>`
+   (tekil cevapta `--parcalar` yazma; tamamen başarısızsa sona `eksik` ekle). Gitmeyenler kayıtta "gönderilmedi" kalır;
+   daha sonra `--hedef kalan` ile yalnızca onlara gönderilebilir.
 7. Sonucu bildir: kaç öğrenciye, hangi adresten gittiği; kopyanın Outlook "Gönderilmiş Öğeler"de olduğu.
 
 Bu komut yalnızca hoca tarafından etkileşimli kullanılır. Zamanlanmış görevler gönderim yapamaz.

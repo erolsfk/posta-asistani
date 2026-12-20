@@ -10,13 +10,13 @@ Kullanım:
   python tools/veri.py cevap-kaydet <grup> <cevaplar.json>
   python tools/veri.py taslak-kaydet <grup> <taslak.json>
   python tools/veri.py okuma-ayari [--gun N]          # arama ayarları; --gun verilirse ayardaki gün sayısı yerine N gün
-  python tools/veri.py gelen-kaydet <ham.json>          # Outlook arama sonuçlarını data/gelen/<tarih>.json'a yazar
+  python tools/veri.py gelen-kaydet <ham.json> [--beklenen N]   # Outlook sonuçlarını data/gelen/<tarih>.json'a yazar; N tutmazsa kaydetmez
   python tools/veri.py uygula-bekleyen [kaynak]        # bugünün analizi panoya işlenmemişse işler (sabah betiği)
   python tools/veri.py taslak-baglanti-kaydet <grup> <bağlantı>...   # Outlook taslak bağlantılarını kaydeder
   python tools/veri.py mail-bul <aranan metin>         # gönderen/konu/özette arar (tekil cevap için)
   python tools/veri.py tekil-grup <mail-id>             # tek bir e-postaya cevap için tek kişilik grup açar
-  python tools/veri.py gonderim-paketi <grup>          # gönderilecek konu, HTML metin ve 49'arlı BCC parçaları
-  python tools/veri.py gonderildi-kaydet <grup> <adet> <kanal> [eksik]
+  python tools/veri.py gonderim-paketi <grup> [--hedef tum|kalan|deneme]   # konu, HTML metin, 49'arlı BCC parçaları
+  python tools/veri.py gonderildi-kaydet <grup> <adet> <kanal> [eksik] [--hedef H] [--parcalar 1,2]
 """
 import contextlib
 import datetime as dt
@@ -32,9 +32,11 @@ KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(KOK, "data")
 DURUM = os.path.join(DATA, "durum.json")
 KILIT = DURUM + ".lock"
-KATEGORILER = ("ogrenci", "idari", "toplanti", "takip", "diger")
+KATEGORILER = ("akademik", "ogrenci", "idari", "toplanti", "takip", "diger")
+KARARLAR = ("gonderildi", "degerlendirmede", "kucuk_revizyon", "buyuk_revizyon", "kabul", "red", "hakem_daveti", "diger")
+TURLER = ("makale", "bildiri", "proje", "hakemlik", "diger")
 ONCELIK = ("yuksek", "orta", "dusuk")
-BOS = {"mails": {}, "groups": {}, "actions": {}, "reports": {}}
+BOS = {"mails": {}, "groups": {}, "actions": {}, "reports": {}, "akademik": {}, "toplantilar": {}}
 
 for akis in (sys.stdout, sys.stderr):  # Windows konsolunda Türkçe karakterler
     with contextlib.suppress(Exception):
@@ -194,7 +196,7 @@ def uygula(analiz, kaynak="elle"):
             if not baslik or baslik.lower() in acik:
                 continue
             aid = "a-" + kisa_id(baslik.lower())
-            if aid in d["actions"]:
+            if aid in d["actions"] or _ayni_is_var(d, a):
                 continue
             due = str(a.get("due") or "")
             d["actions"][aid] = {
@@ -208,7 +210,10 @@ def uygula(analiz, kaynak="elle"):
             }
             acik.add(baslik.lower())
             yeni_a += 1
+        ak_n = akademik_isle(d, analiz.get("akademik") or [])
+        tp_n = toplanti_isle(d, analiz.get("toplantilar") or [])
         tekillestir(d)
+        kayitlari_temizle(d)
         if r or mails:
             d["reports"][bugun()] = {
                 "date": bugun(), "by": kaynak, "headline": str(r.get("headline") or ""),
@@ -223,7 +228,252 @@ def uygula(analiz, kaynak="elle"):
                 del d["mails"][k]
         for k in sorted(d["reports"])[:-60]:
             del d["reports"][k]
-    return f"{len(mails)} e-posta işlendi; {yeni_g} yeni, {gunc_g} büyüyen soru grubu; {yeni_a} yeni aksiyon."
+    return (f"{len(mails)} e-posta işlendi; {yeni_g} yeni, {gunc_g} büyüyen soru grubu; {yeni_a} yeni aksiyon; "
+            f"{ak_n} akademik güncelleme; {tp_n} toplantı güncellemesi.")
+
+
+def _tarih(x):
+    x = str(x or "")
+    return x if re.fullmatch(r"\d{4}-\d{2}-\d{2}", x) else ""
+
+
+def _saat(x):
+    x = str(x or "")
+    return x if re.fullmatch(r"\d{2}:\d{2}", x) else ""
+
+
+def _no_konuda(no, m):
+    return bool(no) and no.lower() in str(m.get("subject", "")).lower()
+
+
+def _dogru_mail(d, no, mid, kullanilan=()):
+    """Gönderi numarası verilen e-postanın konusunda yoksa, konusunda bu numara geçen e-postayı bulur."""
+    m = d["mails"].get(mid)
+    if not no or (m and _no_konuda(no, m)):
+        return mid
+    adaylar = [x for x in d["mails"].values() if _no_konuda(no, x) and x["id"] not in kullanilan]
+    return adaylar[0]["id"] if len(adaylar) == 1 else mid
+
+
+def akademik_isle(d, liste):
+    """Dergi/konferans/proje geri dönüşlerini gönderi numarasına (yoksa başlığa) göre tek kartta birleştirir."""
+    n = 0
+    for x in liste:
+        if not isinstance(x, dict):
+            continue
+        anah = anahtar(x.get("gonderi_no") or x.get("key") or x.get("baslik"))
+        if not anah:
+            continue
+        kid = "ak-" + anah
+        cur = d["akademik"].get(kid) or {"id": kid, "gecmis": [], "yapilacaklar": [], "durum": "acik", "created": simdi_ms()}
+        mid = ("m-" + kisa_id(x["mail"])) if x.get("mail") else ""
+        no = str(x.get("gonderi_no") or cur.get("gonderi_no") or "").strip()
+        dm = _dogru_mail(d, no, mid, {g.get("mail") for g in cur["gecmis"]})
+        if dm != mid:
+            mid = dm
+            x = {**x, "date": d["mails"][dm].get("date", x.get("date"))}
+        tarih = str(x.get("date") or "")
+        karar = x.get("karar") if x.get("karar") in KARARLAR else "diger"
+        if not any(g.get("mail") == mid and mid for g in cur["gecmis"]):
+            cur["gecmis"].append({"date": tarih, "karar": karar, "ozet": str(x.get("ozet") or "")[:400], "mail": mid})
+            cur["gecmis"].sort(key=lambda g: g.get("date", ""))
+        son = cur["gecmis"][-1]
+        if (son["karar"] in ("gonderildi", "degerlendirmede") and cur.get("karar") in ("kucuk_revizyon", "buyuk_revizyon")
+                and son.get("mail") == mid):
+            for y in cur["yapilacaklar"]:
+                if not y["done"]:
+                    y.update(done=True, otomatik=True)
+            cur["_rev_kapandi"] = mid
+            if not _tarih(x.get("son_tarih")):
+                cur["son_tarih"] = ""
+        cur["karar"] = son["karar"]
+        cur["son_mail"] = son.get("mail", "")
+        cur["son_guncelleme"] = son.get("date", "")
+        for alan in ("gonderi_no", "baslik", "mecra"):
+            if x.get(alan) and (not cur.get(alan) or tarih >= cur.get("_alan_tarih", "")):
+                cur[alan] = str(x[alan])[:300]
+        cur["_alan_tarih"] = max(tarih, cur.get("_alan_tarih", ""))
+        cur["tur"] = x.get("tur") if x.get("tur") in TURLER else cur.get("tur", "diger")
+        if _tarih(x.get("son_tarih")) and tarih >= cur.get("_son_tarih_kaynak", ""):
+            cur["son_tarih"] = _tarih(x["son_tarih"])
+            cur["_son_tarih_kaynak"] = tarih
+        var = {y["text"].strip().lower() for y in cur["yapilacaklar"]}
+        for t in x.get("yapilacaklar") or []:
+            t = str(t).strip()[:300]
+            if t and t.lower() not in var:
+                cur["yapilacaklar"].append({"id": "y-" + kisa_id(kid + t.lower()), "text": t, "done": False})
+                var.add(t.lower())
+        if karar in ("kabul", "red") and cur.get("durum") == "acik" and not any(not y["done"] for y in cur["yapilacaklar"]):
+            cur["durum"] = "sonuclandi"
+        elif karar not in ("kabul", "red") and cur.get("durum") == "sonuclandi":
+            cur["durum"] = "acik"
+        cur["updated"] = simdi_ms()
+        if mid and mid in d["mails"]:
+            d["mails"][mid]["category"] = "akademik"
+            d["mails"][mid]["akademik"] = kid
+        d["akademik"][kid] = cur
+        n += 1
+    return n
+
+
+_DUR = {"ve", "ile", "icin", "için", "bir", "bu", "the", "and", "for", "of", "to", "a", "in", "on", "-", "hk", "hk."}
+
+
+def _kokler(metin):
+    t = str(metin or "").lower().translate(str.maketrans("ıİçğöşü", "iicgosu"))
+    return {w[:3] for w in re.findall(r"[a-z0-9]+", t) if len(w) > 1 and w not in _DUR}
+
+
+def _benzer(a, b, esik=0.3):
+    x, y = _kokler(a), _kokler(b)
+    return bool(x and y) and len(x & y) / len(x | y) >= esik
+
+
+def _kisi(a):
+    t = str(a.get("source") or "").split("/")[0].lower().translate(str.maketrans("ıİçğöşü", "iicgosu"))
+    w = re.findall(r"[a-z0-9]+", t)
+    return w[0][:3] if w else ""
+
+
+def _ayni_is(a, b):
+    """İki aksiyon aynı iş mi: aynı e-postadan (ya da aynı kişiden), aynı son tarihle, benzer cümleyle."""
+    if a.get("mail") and b.get("mail"):
+        kaynak = a["mail"] == b["mail"]
+    else:
+        kaynak = bool(_kisi(a)) and _kisi(a) == _kisi(b)
+    if not kaynak:
+        return False
+    if (a.get("due") or "") and (b.get("due") or "") and a["due"] != b["due"]:
+        return _benzer(a.get("title"), b.get("title"), 0.5)
+    return _benzer(a.get("title"), b.get("title"))
+
+
+def _ayni_is_var(d, yeni):
+    y = {"title": yeni.get("title"), "source": yeni.get("source"), "due": str(yeni.get("due") or ""),
+         "mail": ("m-" + kisa_id(yeni["mail"])) if yeni.get("mail") else ""}
+    return any(_ayni_is(y, a) for a in d["actions"].values())
+
+
+def _akademik_tahmin(m):
+    """Analizin atladığı akademik e-posta için konudan basit bir kart çıkarır."""
+    metin = f'{m.get("subject", "")} {m.get("summary", "")}'
+    k = metin.lower()
+    karar = ("kabul" if re.search(r"accept|kabul edil", k) else "red" if re.search(r"reject|desteklenme|reddedil", k)
+             else "buyuk_revizyon" if "major revision" in k else "kucuk_revizyon" if "minor revision" in k
+             else "hakem_daveti" if re.search(r"invitation to review|hakemlik", k)
+             else "degerlendirmede" if re.search(r"under review|received|değerlendirme", k) else "diger")
+    no = re.search(r"\b[A-Z]{2,}[A-Z0-9]*-[A-Z0-9-]*\d{2,}\b|#\d+", m.get("subject", "") + " " + m.get("summary", ""))
+    baslik = re.search(r'["“]([^"”]{8,200})["”]', metin)
+    on_ek = re.match(r"\[([^\]]+)\]", m.get("subject", ""))
+    return {"gonderi_no": (on_ek.group(1) + " " if on_ek and no and no.group(0).startswith("#") else "") + (no.group(0) if no else ""),
+            "baslik": baslik.group(1) if baslik else m.get("subject", ""), "mecra": on_ek.group(1) if on_ek else "",
+            "tur": "hakemlik" if karar == "hakem_daveti" else "diger", "karar": karar, "yapilacaklar": [],
+            "ozet": "Konudan çıkarıldı; ayrıntı için e-postayı açın.", "mail": m.get("kaynak_id") or "", "date": m.get("date", "")}
+
+
+def kayitlari_temizle(d):
+    """Yinelenen aksiyonları ve toplantıları birleştirir; kartı olmayan akademik e-postalara kart açar."""
+    n = 0
+    akt = sorted(d["actions"].values(), key=lambda a: (not a.get("mail"), a.get("created", 0)))
+    for i, a in enumerate(akt):
+        if a["id"] not in d["actions"]:
+            continue
+        for b in akt[i + 1:]:
+            if b["id"] in d["actions"] and _ayni_is(a, b):
+                if b.get("status") == "done" and a.get("status") != "done":
+                    a.update(status="done", doneAt=b.get("doneAt") or simdi_ms())
+                for alan in ("mail", "grup", "due", "detail"):
+                    if b.get(alan) and not a.get(alan):
+                        a[alan] = b[alan]
+                del d["actions"][b["id"]]
+                n += 1
+    tps = sorted(d.get("toplantilar", {}).values(), key=lambda t: t.get("created", 0))
+    for i, a in enumerate(tps):
+        if a["id"] not in d["toplantilar"]:
+            continue
+        for b in tps[i + 1:]:
+            if b["id"] in d["toplantilar"] and a.get("tarih") == b.get("tarih") and _benzer(a.get("konu"), b.get("konu"), 0.4):
+                yeni, eski = (b, a) if b.get("son_mail_tarihi", "") > a.get("son_mail_tarihi", "") else (a, b)
+                for alan in ("konu", "saat", "bitis", "yer", "baglanti", "duzenleyen", "gundem", "durum", "son_mail_tarihi"):
+                    if yeni.get(alan):
+                        a[alan] = yeni[alan]
+                a["bildirildi"] = a.get("bildirildi") or b.get("bildirildi")
+                a["mails"] = list(dict.fromkeys((a.get("mails") or []) + (b.get("mails") or [])))
+                del d["toplantilar"][b["id"]]
+                n += 1
+    for k in d.get("akademik", {}).values():
+        no = k.get("gonderi_no", "")
+        kullanilan = {g.get("mail") for g in k.get("gecmis", [])}
+        for g in k.get("gecmis", []):
+            yanlis = d["mails"].get(g.get("mail"))
+            if no and yanlis and not _no_konuda(no, yanlis):
+                dm = _dogru_mail(d, no, g["mail"], kullanilan)
+                if dm != g["mail"]:
+                    if yanlis.get("akademik") == k["id"]:
+                        yanlis.pop("akademik", None)
+                        yanlis["summary"] = yanlis.get("subject", "")
+                    g["mail"] = dm
+                    g["date"] = d["mails"][dm].get("date", g.get("date"))
+                    d["mails"][dm]["akademik"] = k["id"]
+                    kullanilan.add(dm)
+                    n += 1
+        k["gecmis"].sort(key=lambda g: g.get("date", ""))
+        if k["gecmis"]:
+            k["son_mail"] = k["gecmis"][-1].get("mail", "")
+        gc = k["gecmis"]
+        if (len(gc) >= 2 and gc[-1].get("karar") in ("gonderildi", "degerlendirmede")
+                and gc[-2].get("karar") in ("kucuk_revizyon", "buyuk_revizyon") and k.get("_rev_kapandi") != gc[-1].get("mail")):
+            for y in k.get("yapilacaklar", []):
+                if not y["done"]:
+                    y.update(done=True, otomatik=True)
+                    n += 1
+            k["_rev_kapandi"] = gc[-1].get("mail")
+            if k.get("_son_tarih_kaynak", "") <= gc[-2].get("date", "") or not k.get("_son_tarih_kaynak"):
+                k["son_tarih"] = ""
+    for m in list(d["mails"].values()):
+        if m.get("category") == "akademik" and not m.get("akademik") and m.get("kaynak_id"):
+            akademik_isle(d, [_akademik_tahmin(m)])
+            n += 1
+    return n
+
+
+def toplanti_isle(d, liste):
+    """E-postalarda geçen toplantıları kaydeder; aynı toplantının sonraki e-postası (saat değişikliği, iptal) kaydı günceller."""
+    n = 0
+    for x in liste:
+        if not isinstance(x, dict) or not _tarih(x.get("tarih")):
+            continue
+        anah = anahtar(x.get("key") or f'{x.get("konu")}-{x.get("tarih")}')
+        tid = "t-" + anah
+        if tid not in d["toplantilar"]:
+            es = next((t for t in d["toplantilar"].values() if t.get("tarih") == _tarih(x.get("tarih"))
+                       and _benzer(t.get("konu"), x.get("konu") or x.get("key"), 0.4)), None)
+            if es:
+                tid = es["id"]
+        cur = d["toplantilar"].get(tid) or {"id": tid, "mails": [], "bildirildi": False, "created": simdi_ms()}
+        tarih = str(x.get("date") or "")
+        yeni = tarih >= cur.get("son_mail_tarihi", "")
+        for alan, f in (("konu", str), ("tarih", _tarih), ("saat", _saat), ("bitis", _saat), ("yer", str),
+                        ("duzenleyen", str), ("gundem", str), ("bildirim_son_tarih", _tarih)):
+            v = f(x.get(alan) or "")
+            if v and (yeni or not cur.get(alan)):
+                cur[alan] = v[:500] if isinstance(v, str) else v
+        b = str(x.get("baglanti") or "")
+        if b.startswith("https://") and (yeni or not cur.get("baglanti")):
+            cur["baglanti"] = b[:500]
+        if "katilim_bildirimi" in x and (yeni or "katilim_bildirimi" not in cur):
+            cur["katilim_bildirimi"] = bool(x["katilim_bildirimi"])
+        if yeni:
+            cur["durum"] = "iptal" if x.get("durum") == "iptal" else "planli"
+            cur["son_mail_tarihi"] = tarih
+        cur.setdefault("durum", "planli")
+        mid = ("m-" + kisa_id(x["mail"])) if x.get("mail") else ""
+        if mid and mid not in cur["mails"]:
+            cur["mails"].append(mid)
+        cur["updated"] = simdi_ms()
+        d["toplantilar"][tid] = cur
+        n += 1
+    return n
 
 
 def _bagli_aksiyonlari_kapat(d, g):
@@ -335,15 +585,19 @@ def _yerel(iso):
         return str(iso or "")
 
 
-def gelen_kaydet(ham):
+def gelen_kaydet(ham, beklenen=None):
     """Microsoft 365 outlook_email_search sonuçlarını toplayıcının ortak biçimine çevirir."""
     if isinstance(ham, dict):
         ham = ham.get("value") or ham.get("items") or ham.get("emails") or [ham]
-    liste, gorulen = [], set()
+    liste, gorulen, eksik, kayit = [], set(), 0, 0
     for m in ham if isinstance(ham, list) else []:
         if not isinstance(m, dict) or ("subject" not in m and "sender" not in m and "from" not in m):
             continue
         mid = str(m.get("id") or m.get("internetMessageId") or m.get("uri") or "")
+        if not mid or not (m.get("receivedDateTime") or m.get("date")):
+            eksik += 1
+            continue
+        kayit += 1
         if mid in gorulen:
             continue
         gorulen.add(mid)
@@ -356,6 +610,11 @@ def gelen_kaydet(ham):
                       "summary": str(m.get("summary") or m.get("bodyPreview") or "")[:900],
                       "link": link if link.startswith("https://") else "",
                       "okundu": m.get("isRead") if isinstance(m.get("isRead"), bool) else None})
+    if eksik:
+        raise SystemExit(f"Sayım tutmadı: {eksik} e-postada kimlik ya da tarih eksik. Dosya kaydedilmedi.")
+    if beklenen is not None and kayit != beklenen:
+        raise SystemExit(f"Sayım tutmadı: Outlook {beklenen} e-posta verdi, dosyada {kayit} e-posta var. "
+                         "Dosya kaydedilmedi.")
     klasor = os.path.join(DATA, "gelen")
     os.makedirs(klasor, exist_ok=True)
     yol = os.path.join(klasor, f"{bugun()}.json")
@@ -401,48 +660,98 @@ def mail_bul(metin):
             if t in " ".join(str(m.get(k, "")) for k in ("from", "name", "subject", "summary")).lower()][:10]
 
 
-def gonderim_paketi(gid):
+def _gonderilenler(g):
+    """Bu gruba daha önce gönderilmiş adresler (küçük harf). Eski kayıtlarda listeden ilk `count` gönderen sayılır."""
+    s = g.get("sent") or {}
+    if "alicilar" in s:
+        return {str(x).lower() for x in s["alicilar"]}
+    adr = [x["email"].strip().lower() for x in g.get("senders", []) if "@" in (x.get("email") or "")]
+    return set(adr[: int(s.get("count") or 0)]) if s else set()
+
+
+def gonderim_paketi(gid, hedef="tum"):
+    if hedef not in ("tum", "kalan", "deneme"):
+        raise SystemExit("hedef tum, kalan ya da deneme olmalı")
     g = oku()["groups"].get(gid)
     if not g:
         raise SystemExit(f"Grup bulunamadı: {gid}")
     d = g.get("draft") or {}
     if not d.get("subject") or not d.get("body"):
         raise SystemExit("Bu grubun konu ve metni hazır değil: önce cevap yazılmalı.")
-    adres = list(dict.fromkeys(s["email"].strip() for s in g.get("senders", []) if "@" in (s.get("email") or "")))
+    haric = {str(x).lower() for x in g.get("haric") or []}
+    adres = list(dict.fromkeys(s["email"].strip() for s in g.get("senders", [])
+                               if "@" in (s.get("email") or "") and s["email"].strip().lower() not in haric))
     a = ayarlar()
     once = g.get("sent") or {}
+    if hedef == "deneme":
+        kendi = (a.get("universite_adresi") or "").strip()
+        if not kendi:
+            raise SystemExit("config.json'da universite_adresi yok: deneme gönderimi yapılamaz.")
+        return {"grup": gid, "hedef": "deneme", "tekil": False, "to": kendi, "yanit_id": "",
+                "subject": "[Deneme] " + d["subject"], "body_text": d["body"], "body_html": html_govde(d["body"]),
+                "alicilar": [], "bcc_parcalari": [], "toplam": 0, "zaten_gonderildi": False, "onceki_gonderim": None}
+    if hedef == "kalan":
+        gitti = _gonderilenler(g)
+        adres = [x for x in adres if x.lower() not in gitti]
+        if not adres:
+            raise SystemExit("Bu grupta cevabı henüz gönderilmemiş alıcı yok.")
+    secili = {x.lower() for x in adres}
+    alicilar = [{"name": s.get("name", ""), "email": s.get("email", "")} for s in g.get("senders", [])
+                if (s.get("email") or "").strip().lower() in secili]
     if g.get("tekil"):
         ogr = adres[0] if adres else ""
         return {
-            "grup": gid, "tekil": True, "to": ogr, "yanit_id": g.get("kaynak_id") or "",
+            "grup": gid, "hedef": hedef, "tekil": True, "to": ogr, "yanit_id": g.get("kaynak_id") or "",
             "subject": d["subject"], "body_text": d["body"], "body_html": html_govde(d["body"]),
-            "alicilar": [{"name": s.get("name", ""), "email": s.get("email", "")} for s in g.get("senders", [])],
-            "bcc_parcalari": [], "toplam": 1 if ogr else 0,
-            "zaten_gonderildi": once.get("hash") == metin_ozeti(d), "onceki_gonderim": once or None,
+            "alicilar": alicilar, "bcc_parcalari": [], "toplam": 1 if ogr else 0,
+            "zaten_gonderildi": hedef == "tum" and once.get("hash") == metin_ozeti(d), "onceki_gonderim": once or None,
         }
     return {
-        "grup": gid, "tekil": False,
+        "grup": gid, "hedef": hedef, "tekil": False,
         "to": (a.get("universite_adresi") or "").strip(),
         "subject": d["subject"], "body_text": d["body"], "body_html": html_govde(d["body"]),
-        "alicilar": [{"name": s.get("name", ""), "email": s.get("email", "")} for s in g.get("senders", []) if "@" in (s.get("email") or "")],
+        "alicilar": alicilar,
         "bcc_parcalari": [adres[i:i + 49] for i in range(0, len(adres), 49)],
         "toplam": len(adres),
-        "zaten_gonderildi": once.get("hash") == metin_ozeti(d), "onceki_gonderim": once or None,
+        "zaten_gonderildi": hedef == "tum" and once.get("hash") == metin_ozeti(d), "onceki_gonderim": once or None,
     }
 
 
-def gonderildi_kaydet(gid, adet, kanal, eksik=False):
+def gonderildi_kaydet(gid, adet, kanal, eksik=False, hedef="tum", parcalar=None):
+    """Gönderimi kaydeder. `parcalar`: başarıyla giden BCC parçalarının 1'den başlayan sıra numaraları (boşsa hepsi)."""
+    simdi = dt.datetime.now().strftime("%Y-%m-%d %H:%M")
+    if hedef == "deneme":
+        with degistir() as d:
+            g = d["groups"].get(gid)
+            if not g:
+                raise SystemExit(f"Grup bulunamadı: {gid}")
+            g["deneme"] = {"at": simdi, "kanal": kanal}
+        return f"Deneme gönderimi kaydedildi ({kanal}); öğrencilere bir şey gitmedi."
+    p = gonderim_paketi(gid, hedef)
+    if p["tekil"]:
+        giden = [p["to"]] if p["to"] and not eksik else []
+    else:
+        sira = set(parcalar) if parcalar else set(range(1, len(p["bcc_parcalari"]) + 1))
+        giden = [a for i, parca in enumerate(p["bcc_parcalari"], 1) if i in sira for a in parca]
+        eksik = eksik or len(sira) < len(p["bcc_parcalari"])
     with degistir() as d:
         g = d["groups"].get(gid)
         if not g:
             raise SystemExit(f"Grup bulunamadı: {gid}")
-        g["sent"] = {"at": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "count": int(adet), "kanal": kanal,
-                     "hash": metin_ozeti(g.get("draft") or {}), **({"eksik": True} if eksik else {})}
-        if not eksik:
+        onceki = _gonderilenler(g)
+        tum = onceki | {a.lower() for a in giden}
+        gecmis = list((g.get("sent") or {}).get("gecmis") or [])
+        gecmis.append({"at": simdi, "count": len(giden), "hedef": hedef, "kanal": kanal, **({"eksik": True} if eksik else {})})
+        g["sent"] = {"at": simdi, "count": len(tum), "kanal": kanal, "hash": metin_ozeti(g.get("draft") or {}),
+                     "alicilar": sorted(tum), "gecmis": gecmis[-20:], **({"eksik": True} if eksik else {})}
+        haric = {str(x).lower() for x in g.get("haric") or []}
+        kalan = [s for s in g.get("senders", []) if "@" in (s.get("email") or "")
+                 and s["email"].strip().lower() not in tum and s["email"].strip().lower() not in haric]
+        if not eksik and not kalan:
             g["status"] = "answered"
             _bagli_aksiyonlari_kapat(d, g)
         g["updated"] = simdi_ms()
-    return f"Gönderim kaydedildi: {adet} alıcı ({kanal})."
+    return f"Gönderim kaydedildi: {len(giden)} alıcı ({kanal})" + ("; bazı parçalar gitmedi." if eksik else ".")
 
 
 def ozet():
@@ -454,15 +763,34 @@ def ozet():
         satir.append(f"E-posta: {r.get('total', 0)}")
     acik_g = sorted((g for g in d["groups"].values() if g.get("status") != "answered"), key=lambda g: -g.get("count", 0))
     if acik_g:
-        satir.append("Bekleyen gruplar: " + "; ".join(f"{g['title']} ({g.get('count', 0)})" for g in acik_g[:3]))
+        satir.append("Bekleyen gruplar: " + "; ".join(f"{g.get('title', '')} ({g.get('count', 0)})" for g in acik_g[:3]))
     t = bugun()
     acil = [a for a in d["actions"].values() if a.get("status") != "done" and a.get("due") and a["due"] <= t]
     if acil:
         satir.append("Bugün/gecikmiş: " + "; ".join(f"{a['title']} ({a['due']})" for a in acil[:5]))
+    ak = [k for k in d.get("akademik", {}).values() if k.get("durum") == "acik"]
+    if ak:
+        satir.insert(1 if r else 0, "Akademik: " + "; ".join(
+            f"{k.get('baslik') or k.get('gonderi_no')} ({k.get('karar')}{', son tarih ' + k['son_tarih'] if k.get('son_tarih') else ''})"
+            for k in sorted(ak, key=lambda k: k.get("son_tarih") or "9999")[:4]))
+    yakin = (dt.date.today() + dt.timedelta(days=7)).isoformat()
+    tp = sorted((x for x in d.get("toplantilar", {}).values() if x.get("durum") != "iptal" and t <= x.get("tarih", "") <= yakin),
+                key=lambda x: (x["tarih"], x.get("saat", "")))
+    if tp:
+        satir.append("Bu haftaki toplantılar: " + "; ".join(f"{x['tarih']} {x.get('saat', '')} {x.get('konu', '')}".strip() for x in tp[:5]))
     return "\n".join(satir) or "Henüz veri yok."
 
 
+def _bayrak(argv, ad):
+    if ad in argv:
+        i = argv.index(ad)
+        if i + 1 < len(argv):
+            return argv[i + 1]
+    return None
+
+
 def main(argv):
+    os.makedirs(os.path.join(DATA, "is"), exist_ok=True)
     if not argv:
         print(__doc__)
         return 1
@@ -507,10 +835,16 @@ def main(argv):
                 raise SystemExit("Kullanım: okuma-ayari [--gun <1-60>]")
         print(json.dumps(okuma_ayari(gun), ensure_ascii=False))
     elif k == "gelen-kaydet":
-        print(gelen_kaydet(json_oku(argv[1])))
+        beklenen = None
+        if "--beklenen" in argv:
+            try:
+                beklenen = int(argv[argv.index("--beklenen") + 1])
+            except (IndexError, ValueError):
+                raise SystemExit("Kullanım: gelen-kaydet <ham.json> [--beklenen <sayı>]")
+        print(gelen_kaydet(json_oku(argv[1]), beklenen))
     elif k == "tekillestir":
         with degistir() as d:
-            print(f"{tekillestir(d)} yinelenen e-posta kaydı kaldırıldı.")
+            print(f"{tekillestir(d)} yinelenen e-posta kaydı kaldırıldı; {kayitlari_temizle(d)} kayıt birleştirildi.")
     elif k == "aksiyon-tamamla":
         with degistir() as d:
             a = d["actions"].get(argv[1])
@@ -524,7 +858,7 @@ def main(argv):
         print(tekil_grup(argv[1]))
     elif k == "gonderim-paketi":
         gid = argv[1] if argv[1].startswith("g-") else "g-" + argv[1]
-        print(json.dumps(gonderim_paketi(gid), ensure_ascii=False, indent=1))
+        print(json.dumps(gonderim_paketi(gid, _bayrak(argv, "--hedef") or "tum"), ensure_ascii=False, indent=1))
     elif k == "taslak-baglanti-kaydet":
         gid = argv[1] if argv[1].startswith("g-") else "g-" + argv[1]
         linkler = [u for u in argv[2:] if u.startswith("https://")]
@@ -533,7 +867,12 @@ def main(argv):
         print(f"{len(linkler)} taslak bağlantısı kaydedildi.")
     elif k == "gonderildi-kaydet":
         gid = argv[1] if argv[1].startswith("g-") else "g-" + argv[1]
-        print(gonderildi_kaydet(gid, argv[2], argv[3], eksik=len(argv) > 4 and argv[4] == "eksik"))
+        prc = _bayrak(argv, "--parcalar")
+        try:
+            prc = [int(x) for x in prc.split(",") if x.strip()] if prc else None
+        except ValueError:
+            raise SystemExit("--parcalar 1,2 biçiminde olmalı")
+        print(gonderildi_kaydet(gid, argv[2], argv[3], eksik="eksik" in argv[4:], hedef=_bayrak(argv, "--hedef") or "tum", parcalar=prc))
     elif k in ("plan-kaydet", "cevap-kaydet", "taslak-kaydet"):
         gid = argv[1] if argv[1].startswith("g-") else "g-" + argv[1]
         f = {"plan-kaydet": plan_kaydet, "cevap-kaydet": cevap_kaydet, "taslak-kaydet": taslak_kaydet}[k]
