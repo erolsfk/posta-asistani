@@ -211,7 +211,8 @@ header{position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:1.5px 
   <nav class="dpanel" aria-label="Bölümler"><div class="dhead"><b>Bölümler</b><button class="sm ghost" data-act="menukapat" aria-label="Menüyü kapat">Kapat</button></div>
   <div id="menu"></div>
   <div class="dfoot" style="display:grid;gap:14px"><div style="display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--mut)">Görünüm<div class="seg tema" id="temaseg" role="group" aria-label="Görünüm"></div></div><label>“E-postaları yenile” kaç günü getirsin
-  <select id="gunsec"><option value="1">Son 1 gün</option><option value="3">Son 3 gün</option><option value="7">Son 7 gün</option><option value="14">Son 14 gün</option><option value="30">Son 30 gün</option></select></label></div></nav></div>
+  <select id="gunsec"><option value="1">Son 1 gün</option><option value="3">Son 3 gün</option><option value="7">Son 7 gün</option><option value="14">Son 14 gün</option><option value="30">Son 30 gün</option></select></label>
+  <div style="display:grid;gap:6px;font-size:13px;color:var(--mut)"><button class="ghost sm" data-act="hepsi">Seçili günleri yeniden analiz et</button>Normalde yalnızca yeni e-postalar analiz edilir. Bu düğme seçili aralıktaki tüm e-postaları baştan inceler; birkaç dakika sürebilir.</div></div></nav></div>
 <div id="busy" role="status"><div class="wrap"><span class="spin"></span><span id="busytxt"></span></div></div>
 <div id="note"><div class="wrap"><span id="notetxt"></span><button class="sm ghost" data-act="closenote">Kapat</button></div></div>
 
@@ -609,6 +610,8 @@ document.addEventListener("click",async ev=>{
   if(a==="sync"){const gv=$("gunsec").value;try{localStorage.setItem("posta-gun",gv)}catch(e){}calistir("sabah","",gv)}
   else if(a==="closenote")note("");
   else if(a==="menu")menuAc();
+  else if(a==="hepsi"){const gv=$("gunsec").value;if(!confirm(`Son ${gv} gündeki tüm e-postalar baştan analiz edilecek. Bu birkaç dakika sürebilir. Devam edilsin mi?`))return;
+    menuKapat();await api("/api/calistir",{tur:"sabah",gun:gv,hepsi:true});note("Seçili günlerdeki e-postalar yeniden analiz ediliyor. Bitince ekran kendiliğinden güncellenir.");yukle()}
   else if(a==="tema"){S.tema=koyuMu()?"acik":"koyu";temaUygula()}
   else if(a==="temasec"){S.tema=id;temaUygula()}
   else if(a==="menukapat")menuKapat();

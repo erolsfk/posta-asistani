@@ -31,8 +31,8 @@ def claude_komutu():
     return shutil.which("claude") or shutil.which("claude.exe") or shutil.which("claude.cmd")
 
 
-def is_baslat(tur, grup="", gun=1, hedef="tum"):
-    komutlar = {"sabah": f"/sabah-raporu {gun} panel", "plan": f"/cevap-plani {grup}", "yaz": f"/cevap-yaz {grup}",
+def is_baslat(tur, grup="", gun=1, hedef="tum", hepsi=False):
+    komutlar = {"sabah": f"/sabah-raporu {gun} panel" + (" hepsi" if hepsi else ""), "plan": f"/cevap-plani {grup}", "yaz": f"/cevap-yaz {grup}",
                 "taslak": f"/taslak-olustur {grup}", "gonder": f"/gonder-onayli {grup} {hedef}"}
     ek = {"taslak": ",mcp__claude_ai_Microsoft_365__outlook_create_draft,mcp__claude_ai_Microsoft_365__outlook_create_reply_draft",
           "gonder": ",mcp__claude_ai_Microsoft_365__outlook_send_mail,mcp__claude_ai_Microsoft_365__outlook_create_reply_draft,mcp__claude_ai_Microsoft_365__outlook_send_draft"}
@@ -139,7 +139,7 @@ class Isleyici(BaseHTTPRequestHandler):
                 hedef = g.get("hedef") or "tum"
                 if hedef not in ("tum", "kalan", "deneme"):
                     return self.gonder(400, {"hata": "geçersiz hedef"})
-                i, hata = is_baslat(tur, grup, gun, hedef)
+                i, hata = is_baslat(tur, grup, gun, hedef, bool(g.get("hepsi")) and tur == "sabah")
                 return self.gonder(409 if hata else 200, {"hata": hata} if hata else is_ozeti(i))
             if self.path == "/api/tekil":
                 gid = veri.tekil_grup(str(g.get("id") or ""))

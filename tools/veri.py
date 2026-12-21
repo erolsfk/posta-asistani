@@ -10,6 +10,7 @@ Kullanım:
   python tools/veri.py cevap-kaydet <grup> <cevaplar.json>
   python tools/veri.py taslak-kaydet <grup> <taslak.json>
   python tools/veri.py okuma-ayari [--gun N]          # arama ayarları; --gun verilirse ayardaki gün sayısı yerine N gün
+  python tools/veri.py yeni-ayikla <gelen.json> [--hepsi]  # bilinenlerin okundu bilgisini günceller, yenileri analiz girdisine yazar
   python tools/veri.py gelen-kaydet <ham.json> [--beklenen N]   # Outlook sonuçlarını data/gelen/<tarih>.json'a yazar; N tutmazsa kaydetmez
   python tools/veri.py uygula-bekleyen [kaynak]        # bugünün analizi panoya işlenmemişse işler (sabah betiği)
   python tools/veri.py taslak-baglanti-kaydet <grup> <bağlantı>...   # Outlook taslak bağlantılarını kaydeder
@@ -137,6 +138,46 @@ def json_oku(yol):
 
 # ---------- işlemler ----------
 
+GIRDI = os.path.join(DATA, "is", "analiz-girdi.json")
+GIRDI_MOD = os.path.join(DATA, "is", "analiz-girdi-mod.json")
+
+
+def yeni_ayikla(yol, hepsi=False):
+    """Toplayıcının dosyasını ikiye ayırır: daha önce analiz edilmiş e-postaların yalnızca okundu bilgisi
+    güncellenir; analize yalnızca yeni e-postalar gider (data/is/analiz-girdi.json). `hepsi` ile hepsi gider."""
+    liste = json_oku(yol)
+    if not isinstance(liste, list):
+        raise SystemExit("Toplayıcı dosyası e-posta listesi değil.")
+    yeni, bilinen, guncel = [], 0, 0
+    with degistir() as d:
+        for m in liste:
+            if not isinstance(m, dict) or not m.get("id"):
+                continue
+            kayit = d["mails"].get("m-" + kisa_id(m["id"]))
+            if kayit and not hepsi:
+                bilinen += 1
+                if isinstance(m.get("okundu"), bool) and kayit.get("okundu") != m["okundu"]:
+                    kayit["okundu"] = m["okundu"]
+                    guncel += 1
+            else:
+                yeni.append(m)
+    with open(GIRDI, "w", encoding="utf-8") as f:
+        json.dump(yeni, f, ensure_ascii=False, indent=1)
+    with open(GIRDI_MOD, "w", encoding="utf-8") as f:
+        json.dump({"mod": "hepsi" if hepsi else "yeni", "at": simdi_ms(), "ids": [str(m["id"]) for m in yeni]}, f)
+    return {"yeni": len(yeni), "bilinen": bilinen, "okundu_guncellenen": guncel,
+            "dosya": os.path.relpath(GIRDI, KOK).replace(os.sep, "/")}
+
+
+def _girdi_modu():
+    """Son yeni-ayikla çağrısının bilgisi (3 saatten eskiyse ya da işlendiyse yok sayılır)."""
+    with contextlib.suppress(OSError, ValueError):
+        g = json.load(open(GIRDI_MOD, encoding="utf-8"))
+        if not g.get("islendi") and simdi_ms() - int(g.get("at") or 0) < 3 * 3600 * 1000:
+            return g
+    return None
+
+
 def uygula(analiz, kaynak="elle"):
     mails = analiz.get("mails") or []
     groups = analiz.get("groups") or []
@@ -210,11 +251,42 @@ def uygula(analiz, kaynak="elle"):
             }
             acik.add(baslik.lower())
             yeni_a += 1
+        gm = _girdi_modu()
+        if gm:
+            # analizin atladığı e-postalar: iki denemeden sonra sade bir kayıtla panoya alınır (sonsuz tekrar olmasın)
+            ham = {}
+            with contextlib.suppress(OSError, ValueError):
+                ham = {str(x.get("id")): x for x in json.load(open(GIRDI, encoding="utf-8")) if isinstance(x, dict)}
+            deneme = d.setdefault("analiz_deneme", {})
+            for kid in gm.get("ids", []):
+                mid = "m-" + kisa_id(kid)
+                if mid in d["mails"]:
+                    deneme.pop(kid, None)
+                    continue
+                deneme[kid] = deneme.get(kid, 0) + 1
+                x = ham.get(kid)
+                if x and deneme[kid] >= 2:
+                    d["mails"][mid] = {"id": mid, "kaynak_id": kid, "from": x.get("from", ""), "name": x.get("name", ""),
+                                       "subject": x.get("subject", ""), "date": x.get("date", ""),
+                                       "summary": str(x.get("summary") or "")[:300], "category": "diger",
+                                       "needsReply": False, "link": x.get("link", ""), "okundu": x.get("okundu")}
+                    deneme.pop(kid, None)
         ak_n = akademik_isle(d, analiz.get("akademik") or [])
         tp_n = toplanti_isle(d, analiz.get("toplantilar") or [])
         tekillestir(d)
         kayitlari_temizle(d)
-        if r or mails:
+        onceki = d["reports"].get(bugun())
+        if (r or mails) and onceki and gm and gm.get("mod") == "yeni":
+            # gün içindeki ikinci, üçüncü yenileme: yalnızca yeni e-postalar analiz edildi, sabahki raporun üstüne eklenir
+            yeni_hl = [str(x) for x in (r.get("highlights") or [])]
+            onceki.update({
+                "headline": str(r.get("headline") or onceki.get("headline") or ""),
+                "highlights": list(dict.fromkeys(yeni_hl + onceki.get("highlights", [])))[:6],
+                "plan": [{"text": str(p.get("text") if isinstance(p, dict) else p or "")} for p in (r.get("plan") or [])][:8] or onceki.get("plan", []),
+                "counts": {k: int(onceki.get("counts", {}).get(k, 0)) + int((r.get("counts") or {}).get(k) or 0) for k in KATEGORILER},
+                "total": int(onceki.get("total") or 0) + int(r.get("total") or len(mails)), "by": kaynak, "created": simdi_ms(),
+            })
+        elif r or mails:
             d["reports"][bugun()] = {
                 "date": bugun(), "by": kaynak, "headline": str(r.get("headline") or ""),
                 "highlights": [str(x) for x in (r.get("highlights") or [])][:6],
@@ -222,6 +294,11 @@ def uygula(analiz, kaynak="elle"):
                 "counts": {k: int((r.get("counts") or {}).get(k) or 0) for k in KATEGORILER},
                 "total": int(r.get("total") or len(mails)), "created": simdi_ms(),
             }
+        if gm:
+            gm["islendi"] = True
+            with contextlib.suppress(OSError):
+                with open(GIRDI_MOD, "w", encoding="utf-8") as f:
+                    json.dump(gm, f)
         # en fazla 1500 e-posta ve 60 rapor tut
         if len(d["mails"]) > 1500:
             for k in sorted(d["mails"], key=lambda k: d["mails"][k].get("date", ""))[:-1500]:
@@ -842,6 +919,8 @@ def main(argv):
             except (IndexError, ValueError):
                 raise SystemExit("Kullanım: gelen-kaydet <ham.json> [--beklenen <sayı>]")
         print(gelen_kaydet(json_oku(argv[1]), beklenen))
+    elif k == "yeni-ayikla":
+        print(json.dumps(yeni_ayikla(argv[1], hepsi="--hepsi" in argv), ensure_ascii=False))
     elif k == "tekillestir":
         with degistir() as d:
             print(f"{tekillestir(d)} yinelenen e-posta kaydı kaldırıldı; {kayitlari_temizle(d)} kayıt birleştirildi.")
