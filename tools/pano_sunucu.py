@@ -45,7 +45,7 @@ def is_baslat(tur, grup="", gun=1, hedef="tum", hepsi=False):
         if not exe:
             return None, "Claude Code bulunamadı. README'deki kurulum adımını yapın (claude --version çalışmalı)."
         izin = IZINLI + ek.get(tur, "")
-        arg = [exe, "-p", istem, "--permission-mode", "acceptEdits", "--allowedTools", izin, "--permission-prompts", "none"]
+        arg = [exe, "-p", istem, "--model", "sonnet", "--permission-mode", "acceptEdits", "--allowedTools", izin, "--permission-prompts", "none"]
     os.makedirs(LOGLAR, exist_ok=True)
     iid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
     log = os.path.join(LOGLAR, f"{iid}-{tur}.log")
